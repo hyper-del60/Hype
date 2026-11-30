@@ -37,15 +37,15 @@ jobs:
               ok=0
             fi
           done <<'LIST'
-          p1.txt 9c30d84edfa51ff10563d0182493a7e32d066d6233caadf673fa4713bb311b05
+          p1.txt 44fe908d0405ceabe60494435ae8b83db3fff728bdcc843ca14784b5115acf28
           p2.txt c6bfbdeed9d3ae9c87740a84d3119b1727b47e2677ec1a6bb197ca16635be8f8
           p3.txt 9c168e1c4562c644fa4e2d869b0bc75b9fbfaf660ecf9fa51335cf54a461cb85
           p4.txt 35de3c6aed7c17a46c2274d2401ceb54df4f47512e2b4467a44a3fea04dfa474
           p5.txt 5948955b56a50e8270c8d31f2561fb507b3d1495a23d472095ec70d5bf6de150
           p6.txt daab3e39c03cd60be71b129d1703f9be6dc6b3132b56c368b8f23599e296f034
-          p7.txt 20dbee84397fc4265ff7499a69793105006a4eca1157e6b53838d270ef593788
-          p8.txt 8853ce9b96a1f8fdc82333d38089a028d16ad80a0fa8fc61302cafa5dda7a17c
-          p9.txt 522e2cf24309b931704e9bce540d999fe0e8d81b59347e81de2f9123c636ec85
+          p7.txt 1de6b03d6103e31526d2aa211ea0bae38203f57715828bbc7be8d4d53fe37d91
+          p8.txt af5acb979465f79b5f12bff8d35990d08616bcbe3f87ef5376b575e511ae6c90
+          p9.txt 2b02cde3433e26043b75d93fcb3a7182eaa1cdacabe9902bd7eb73625baf8336
           LIST
           [ "$ok" = 1 ] || exit 1
           cat p?.txt | tr -d '[:space:]' | base64 -d | tar xJ
