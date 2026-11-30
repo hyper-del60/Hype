@@ -1,17 +1,17 @@
 # Mist Launcher APK builder.
-# Is repo mein ye file (.github/workflows/build.yml), p1.txt ... p8.txt aur u1a.txt, u1b.txt hone chahiye.
-# v1.6: 3 modern clocks (Typography, Geo ring, Split card), 2 icon looks (Dark tile, Grey tile), Apps position = Left.
-# v1.5: search mein drawer ke icons mix hona fix, naya Mist settings (hub + grouped list + sticky header).
-# v1.4: wave rail + bubble, clock styles, icon looks, fonts (fonts build ke time download hote hain).
-# Sabse aakhri file (p8.txt ya u1b.txt) commit hote hi APK banna shuru ho jata hai.
+# Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p9.txt hone chahiye.
+# v1.7: clock ko kahin bhi khiskana, A-Z wave rail home / drawer ke liye alag on-off, speed fixes, signing secret.
+# Sabse aakhri file p9.txt commit hote hi APK banna shuru ho jata hai.
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
+# Purani u1a.txt / u1b.txt ab zaroori nahi: delete kar sakte ho.
+
 
 name: Build Mist Launcher APK
 
 on:
   workflow_dispatch:
   push:
-    paths: [ 'p8.txt', 'u1b.txt', '.github/workflows/build.yml' ]
+    paths: [ 'p9.txt' ]
 
 permissions:
   contents: write
@@ -37,41 +37,18 @@ jobs:
               ok=0
             fi
           done <<'LIST'
-          p1.txt d0b6cd78fa36f45564118a6f983bef812c6c53e6b5aa6e1ac96507184581319d
-          p2.txt 92b74cb9108e5df464bb153416ce3cc6bc8608e1f1bce4c3420e5640ea28c172
-          p3.txt 23796c3b7124f9d0991774ed0fe895e7e5ab6348df7efdfd67984bcc087b76b8
-          p4.txt d7fc81414090fa68e6683fb4e33e3dd493bf4d119e44358f052e35297725f9a7
-          p5.txt 7138d58c2c9060e553f9951f2672924e65926cc29bf550c688fb5233076c95dd
-          p6.txt 2c6fa0781ebd03705479a9e11961a14ccbcb8278930917379589153a37a4885d
-          p7.txt f1aa403a96bc3dfb2ef19ee4584a1b0135c72c0915a1411017af803e512847e3
-          p8.txt ea9ba58d57f64173b7913c7d0b11f2ba390aa57b0b3f1b30adfb572817e32432
+          p1.txt 9c30d84edfa51ff10563d0182493a7e32d066d6233caadf673fa4713bb311b05
+          p2.txt c6bfbdeed9d3ae9c87740a84d3119b1727b47e2677ec1a6bb197ca16635be8f8
+          p3.txt 9c168e1c4562c644fa4e2d869b0bc75b9fbfaf660ecf9fa51335cf54a461cb85
+          p4.txt 35de3c6aed7c17a46c2274d2401ceb54df4f47512e2b4467a44a3fea04dfa474
+          p5.txt 5948955b56a50e8270c8d31f2561fb507b3d1495a23d472095ec70d5bf6de150
+          p6.txt daab3e39c03cd60be71b129d1703f9be6dc6b3132b56c368b8f23599e296f034
+          p7.txt 20dbee84397fc4265ff7499a69793105006a4eca1157e6b53838d270ef593788
+          p8.txt 8853ce9b96a1f8fdc82333d38089a028d16ad80a0fa8fc61302cafa5dda7a17c
+          p9.txt 522e2cf24309b931704e9bce540d999fe0e8d81b59347e81de2f9123c636ec85
           LIST
           [ "$ok" = 1 ] || exit 1
           cat p?.txt | tr -d '[:space:]' | base64 -d | tar xJ
-
-      - name: Apply update u1 (modern clocks, tile icon looks, apps position)
-        run: |
-          if [ ! -f u1a.txt ]; then
-            echo "::error::u1a.txt nahi mila. Isi naam se file banao (repo ke root mein) aur uska content paste karo."
-            exit 1
-          fi
-          n=$(ls u1?.txt | wc -l)
-          tot=$(head -n1 u1a.txt | cut -d' ' -f4)
-          if [ "$n" != "$tot" ]; then
-            echo "::error::u1 ki $tot files chahiye, $n mili."
-            exit 1
-          fi
-          for f in u1?.txt; do
-            want=$(head -n1 "$f" | cut -d' ' -f2)
-            got=$(tail -n +2 "$f" | tr -d '[:space:]' | sha256sum | cut -d' ' -f1)
-            if [ "$got" != "$want" ]; then
-              echo "::error::$f adhoori ya galat paste hui hai. Sirf is file ko dobara copy karke paste karo."
-              exit 1
-            fi
-          done
-          cat u1?.txt | grep -v '^#' | tr -d '[:space:]' | base64 -d | tar xJ
-          python3 patch_h1.py
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 7/; s/versionName = "[^"]*"/versionName = "1.6"/' app/build.gradle.kts
 
       - name: Download fonts
         run: |
@@ -161,9 +138,10 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6-${{ github.run_number }}
-          name: Mist Launcher v1.6 (build ${{ github.run_number }})
+          tag_name: v1.7-${{ github.run_number }}
+          name: Mist Launcher v1.7 (build ${{ github.run_number }})
           files: MistLauncher.apk
+
 
 
           
