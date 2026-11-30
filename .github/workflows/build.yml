@@ -1,6 +1,6 @@
 # Mist Launcher APK builder.
 # Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p9.txt hone chahiye.
-# v1.7: clock ko kahin bhi khiskana, A-Z wave rail home / drawer ke liye alag on-off, speed fixes, signing secret.
+# v1.8: home ke pinned apps ko kahin bhi khiskana (Move on home), clock move, A-Z wave rail on-off, signing secret.
 # Sabse aakhri file p9.txt commit hote hi APK banna shuru ho jata hai.
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
 # Purani u1a.txt / u1b.txt ab zaroori nahi: delete kar sakte ho.
@@ -37,15 +37,15 @@ jobs:
               ok=0
             fi
           done <<'LIST'
-          p1.txt 44fe908d0405ceabe60494435ae8b83db3fff728bdcc843ca14784b5115acf28
-          p2.txt c6bfbdeed9d3ae9c87740a84d3119b1727b47e2677ec1a6bb197ca16635be8f8
-          p3.txt 9c168e1c4562c644fa4e2d869b0bc75b9fbfaf660ecf9fa51335cf54a461cb85
-          p4.txt 35de3c6aed7c17a46c2274d2401ceb54df4f47512e2b4467a44a3fea04dfa474
-          p5.txt 5948955b56a50e8270c8d31f2561fb507b3d1495a23d472095ec70d5bf6de150
-          p6.txt daab3e39c03cd60be71b129d1703f9be6dc6b3132b56c368b8f23599e296f034
-          p7.txt 1de6b03d6103e31526d2aa211ea0bae38203f57715828bbc7be8d4d53fe37d91
-          p8.txt af5acb979465f79b5f12bff8d35990d08616bcbe3f87ef5376b575e511ae6c90
-          p9.txt 2b02cde3433e26043b75d93fcb3a7182eaa1cdacabe9902bd7eb73625baf8336
+          p1.txt 59832d6f8a56b48651b58509c7045152755ab2e4f1a6b7761abd754d73226fa9
+          p2.txt e26821e2f154fc4545cca6cbbfe7ed45ab28beafc1e03036acac02674e8f6ae1
+          p3.txt d6226bb2fafc1387b38a6d151cec5b1e1a6d1b307c3259bff3eb15dd1ef6f377
+          p4.txt a7642c16ef640431e0dd6c57b27b45e88cf34c39cb3bb633db626dc67c18bfe0
+          p5.txt ad3ce5c058142363b52029bb26d6da5dd49def24fe1d3d357afe25dc26bb11dd
+          p6.txt 84ec34f3127db72db9b5796ae30ff0874df454a8f00542cd6960a4ceb25dbca3
+          p7.txt 685956a8c3a88146bda2407b7dd07b5469a03e717824615ed2d1172694a4f78e
+          p8.txt 1ea107b8823b09b52354570f816dea7405f7dcfea8e764ddfd4fb8668b2b6e7a
+          p9.txt 95922c8e9d29ad48359a96a9c480e2420c4bb6956adf797c746e97ed63a407c4
           LIST
           [ "$ok" = 1 ] || exit 1
           cat p?.txt | tr -d '[:space:]' | base64 -d | tar xJ
@@ -138,9 +138,10 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.7-${{ github.run_number }}
-          name: Mist Launcher v1.7 (build ${{ github.run_number }})
+          tag_name: v1.8-${{ github.run_number }}
+          name: Mist Launcher v1.8 (build ${{ github.run_number }})
           files: MistLauncher.apk
+
 
 
 
