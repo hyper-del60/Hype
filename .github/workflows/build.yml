@@ -1,8 +1,9 @@
 # Mist Launcher APK builder.
-# Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p8.txt hone chahiye.
+# Is repo mein ye file (.github/workflows/build.yml), p1.txt ... p8.txt aur u1a.txt, u1b.txt hone chahiye.
+# v1.6: 3 modern clocks (Typography, Geo ring, Split card), 2 icon looks (Dark tile, Grey tile), Apps position = Left.
 # v1.5: search mein drawer ke icons mix hona fix, naya Mist settings (hub + grouped list + sticky header).
 # v1.4: wave rail + bubble, clock styles, icon looks, fonts (fonts build ke time download hote hain).
-# Sabse aakhri file p8.txt commit hote hi APK banna shuru ho jata hai.
+# Sabse aakhri file (p8.txt ya u1b.txt) commit hote hi APK banna shuru ho jata hai.
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
 
 name: Build Mist Launcher APK
@@ -10,7 +11,7 @@ name: Build Mist Launcher APK
 on:
   workflow_dispatch:
   push:
-    paths: [ 'p8.txt' ]
+    paths: [ 'p8.txt', 'u1b.txt', '.github/workflows/build.yml' ]
 
 permissions:
   contents: write
@@ -48,6 +49,30 @@ jobs:
           [ "$ok" = 1 ] || exit 1
           cat p?.txt | tr -d '[:space:]' | base64 -d | tar xJ
 
+      - name: Apply update u1 (modern clocks, tile icon looks, apps position)
+        run: |
+          if [ ! -f u1a.txt ]; then
+            echo "::error::u1a.txt nahi mila. Isi naam se file banao (repo ke root mein) aur uska content paste karo."
+            exit 1
+          fi
+          n=$(ls u1?.txt | wc -l)
+          tot=$(head -n1 u1a.txt | cut -d' ' -f4)
+          if [ "$n" != "$tot" ]; then
+            echo "::error::u1 ki $tot files chahiye, $n mili."
+            exit 1
+          fi
+          for f in u1?.txt; do
+            want=$(head -n1 "$f" | cut -d' ' -f2)
+            got=$(tail -n +2 "$f" | tr -d '[:space:]' | sha256sum | cut -d' ' -f1)
+            if [ "$got" != "$want" ]; then
+              echo "::error::$f adhoori ya galat paste hui hai. Sirf is file ko dobara copy karke paste karo."
+              exit 1
+            fi
+          done
+          cat u1?.txt | grep -v '^#' | tr -d '[:space:]' | base64 -d | tar xJ
+          python3 patch_h1.py
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 7/; s/versionName = "[^"]*"/versionName = "1.6"/' app/build.gradle.kts
+
       - name: Download fonts
         run: |
           # Fonts APK ke assets/fonts/ mein jaate hain. Koi font download na ho to
@@ -82,6 +107,29 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Signing key (optional, GitHub Secret)
+        env:
+          MIST_KEYSTORE_B64: ${{ secrets.MIST_KEYSTORE_B64 }}
+        run: |
+          # Secret MIST_KEYSTORE_B64 ho to har build usi key se sign hota hai, taaki naya APK purane ke upar seedha install ho.
+          # Na ho to pehle jaisa (naya debug key) chalta rehta hai.
+          if [ -n "$MIST_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$MIST_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+            if keytool -list -v -keystore ~/.android/debug.keystore -storepass android > key-info.txt 2>&1; then
+              fp=$(grep -m1 'SHA256:' key-info.txt | sed 's/^[[:space:]]*//')
+              echo "Signing fingerprint: $fp"
+              echo "### Signing" >> "$GITHUB_STEP_SUMMARY"
+              echo "$fp" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::MIST_KEYSTORE_B64 padhi nahi ja saki (galat ya adhoori paste). Secret dobara banao."
+              exit 1
+            fi
+            rm -f key-info.txt
+          else
+            echo "::warning::Secret MIST_KEYSTORE_B64 nahi mila: is build ki signing key naya debug key hai (update ke liye purana app uninstall karna pad sakta hai)."
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
@@ -113,8 +161,9 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5-${{ github.run_number }}
-          name: Mist Launcher v1.5 (build ${{ github.run_number }})
+          tag_name: v1.6-${{ github.run_number }}
+          name: Mist Launcher v1.6 (build ${{ github.run_number }})
           files: MistLauncher.apk
+
 
           
