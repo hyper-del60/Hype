@@ -1,7 +1,9 @@
 # Mist Launcher APK builder.
-# Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p9.txt hone chahiye.
+# Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p13.txt hone chahiye.
+# v1.9: 3 naye icon looks (3D Clay, Gradient, Dark glass) + Settings > Icon & app size (icons / app names chhote-bade).
 # v1.8: home ke pinned apps ko kahin bhi khiskana (Move on home), clock move, A-Z wave rail on-off, signing secret.
-# Sabse aakhri file p9.txt commit hote hi APK banna shuru ho jata hai.
+# Sabse aakhri file p13.txt commit hote hi APK banna shuru ho jata hai.
+# Agar pehle p1..p9 the to ab p1..p13 sab files replace / add karo (p10 se p13 nayi hain).
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
 # Purani u1a.txt / u1b.txt ab zaroori nahi: delete kar sakte ho.
 
@@ -11,7 +13,7 @@ name: Build Mist Launcher APK
 on:
   workflow_dispatch:
   push:
-    paths: [ 'p9.txt' ]
+    paths: [ 'p13.txt' ]
 
 permissions:
   contents: write
@@ -25,7 +27,9 @@ jobs:
       - name: Check parts and unpack project
         run: |
           ok=1
+          : > .parts.list
           while read -r f want; do
+            echo "$f" >> .parts.list
             if [ ! -f "$f" ]; then
               echo "::error::$f nahi mila. Isi naam se file banao aur uska content paste karo."
               ok=0
@@ -37,18 +41,24 @@ jobs:
               ok=0
             fi
           done <<'LIST'
-          p1.txt 59832d6f8a56b48651b58509c7045152755ab2e4f1a6b7761abd754d73226fa9
-          p2.txt e26821e2f154fc4545cca6cbbfe7ed45ab28beafc1e03036acac02674e8f6ae1
-          p3.txt d6226bb2fafc1387b38a6d151cec5b1e1a6d1b307c3259bff3eb15dd1ef6f377
-          p4.txt a7642c16ef640431e0dd6c57b27b45e88cf34c39cb3bb633db626dc67c18bfe0
-          p5.txt ad3ce5c058142363b52029bb26d6da5dd49def24fe1d3d357afe25dc26bb11dd
-          p6.txt 84ec34f3127db72db9b5796ae30ff0874df454a8f00542cd6960a4ceb25dbca3
-          p7.txt 685956a8c3a88146bda2407b7dd07b5469a03e717824615ed2d1172694a4f78e
-          p8.txt 1ea107b8823b09b52354570f816dea7405f7dcfea8e764ddfd4fb8668b2b6e7a
-          p9.txt 95922c8e9d29ad48359a96a9c480e2420c4bb6956adf797c746e97ed63a407c4
+          p1.txt 47cc92b57d8e9e7ba88feec609297f8bb754a5423abaa241c6c5486eb31d0c2f
+          p2.txt 331664bee3671b064262e28d89e3a388ee174ca0cc82967be7200fe83e796e0d
+          p3.txt 35231ba364a3a97ef50c0f9c9c223c5fffbabebb15c6dd51a43b4cb4b1eb9d26
+          p4.txt b6f4c7aa9a976df970515d84df1c4694eb1aded719da3ca6c9b922c7b578d616
+          p5.txt 17337b8b83bc054fd2b5f8ed0025088578809486ce9538f661cf4f53eee98820
+          p6.txt 4d071d8413695d5f0de4748540aa10285e660378167c40f0e1264d185131846e
+          p7.txt 37bce07b96cc6a6a9c86dd05af89c516c7546c9fc14e1613ab9e409a9cde4d80
+          p8.txt fd83316774145a38cb0cc7d2249a68bb595ecc6b541575f0b309afea85c45263
+          p9.txt bd4e12492198977d6a0186284bc12e63ba834bdf78b1be3dc4e1f6fb927de380
+          p10.txt 44a4795a14080d40c361182c2621e976e18448777bc7eb96fe0886a8f8f98e01
+          p11.txt e0abdf6cc2a145e6a292ca4ceeaf96d91fb496ec297c5793a95d6b1fb3e5ef89
+          p12.txt fb67e75996cbca95fa5251360f2e743be92f13007c85ca5b0d49850713d3a655
+          p13.txt 761350059347807783d8b546e803ab41fd6d5f0bfae5dfeec0ddc28911923f36
           LIST
           [ "$ok" = 1 ] || exit 1
-          cat p?.txt | tr -d '[:space:]' | base64 -d | tar xJ
+          # Parts isi order mein jodte hain (p10, p11 ... bhi sahi jagah par aate hain).
+          cat $(cat .parts.list) | tr -d '[:space:]' | base64 -d | tar xJ
+          rm -f .parts.list
 
       - name: Download fonts
         run: |
@@ -138,9 +148,10 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8-${{ github.run_number }}
-          name: Mist Launcher v1.8 (build ${{ github.run_number }})
+          tag_name: v1.9-${{ github.run_number }}
+          name: Mist Launcher v1.9 (build ${{ github.run_number }})
           files: MistLauncher.apk
+
 
 
 
