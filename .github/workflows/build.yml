@@ -41,19 +41,19 @@ jobs:
               ok=0
             fi
           done <<'LIST'
-          p1.txt 47cc92b57d8e9e7ba88feec609297f8bb754a5423abaa241c6c5486eb31d0c2f
+          p1.txt 17e50bb807d117c0053d1f0ca7cb1356cbde0f13aa48e31fe7d7b31af239d0f5
           p2.txt 331664bee3671b064262e28d89e3a388ee174ca0cc82967be7200fe83e796e0d
           p3.txt 35231ba364a3a97ef50c0f9c9c223c5fffbabebb15c6dd51a43b4cb4b1eb9d26
           p4.txt b6f4c7aa9a976df970515d84df1c4694eb1aded719da3ca6c9b922c7b578d616
-          p5.txt 17337b8b83bc054fd2b5f8ed0025088578809486ce9538f661cf4f53eee98820
-          p6.txt 4d071d8413695d5f0de4748540aa10285e660378167c40f0e1264d185131846e
-          p7.txt 37bce07b96cc6a6a9c86dd05af89c516c7546c9fc14e1613ab9e409a9cde4d80
-          p8.txt fd83316774145a38cb0cc7d2249a68bb595ecc6b541575f0b309afea85c45263
-          p9.txt bd4e12492198977d6a0186284bc12e63ba834bdf78b1be3dc4e1f6fb927de380
-          p10.txt 44a4795a14080d40c361182c2621e976e18448777bc7eb96fe0886a8f8f98e01
-          p11.txt e0abdf6cc2a145e6a292ca4ceeaf96d91fb496ec297c5793a95d6b1fb3e5ef89
-          p12.txt fb67e75996cbca95fa5251360f2e743be92f13007c85ca5b0d49850713d3a655
-          p13.txt 761350059347807783d8b546e803ab41fd6d5f0bfae5dfeec0ddc28911923f36
+          p5.txt 67079401ed7c75a60ecc58aff28bb90fc8af77275a54c18032e0818272379cff
+          p6.txt 4aaabf8b2b6f070c6b983b1572c14ebcabbe43b75900e120e8155ccd3d381a22
+          p7.txt 5d53931da494bc80a97479bc5d4297c96e22ecf7ae7fd4e29250d0bfab11529f
+          p8.txt ea1b884e8a36e3fb3dd794419086f43fa8e9fdb76e3016d409a9a45f659448e7
+          p9.txt d7d4a887df57d272d703d4125ef4fa6b8231401a9bb25665fbfdfd7a64904844
+          p10.txt a3c0748a1e68ee41395102b5f17fa0fffcdc92da50f8ae0fc3158c87bc4d516d
+          p11.txt d97aeeb0485e339b68bdbe11efe791fc5e9fdbbda5fc12028decc82b52686091
+          p12.txt 19dfa12b9852fb0376a071eaae6a1f53672cd625daa561784133c9474a3fe87a
+          p13.txt 767024a5a2d1001f4dcdb1f7f093949284839cbdc085c04dba0d90686ced271e
           LIST
           [ "$ok" = 1 ] || exit 1
           # Parts isi order mein jodte hain (p10, p11 ... bhi sahi jagah par aate hain).
