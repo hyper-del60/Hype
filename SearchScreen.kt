@@ -1,0 +1,207 @@
+package com.mist.launcher
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Niagara jaisi search screen: upar pill search bar (3-dot menu ke saath),
+ * neeche recently installed apps, bottom-right mein keyboard ka gol button.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    val theme = LocalTheme.current
+    val notifs = NotificationStore.byPackage
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    val query = state.query.trim()
+    val apps = state.apps
+    val hidden = state.hiddenKeys
+    val recent = state.recentApps
+    // Filter + sort sirf tab jab text / apps / hidden badle (keyboard ke animation par nahi).
+    val results: List<AppEntry> = remember(query, apps, hidden, recent) {
+        if (query.isEmpty()) {
+            recent
+        } else {
+            apps
+                .filter { it.key !in hidden && it.label.contains(query, ignoreCase = true) }
+                .sortedWith(
+                    compareBy<AppEntry>(
+                        { !it.label.startsWith(query, ignoreCase = true) },
+                        { it.label.lowercase() }
+                    )
+                )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { keyboard?.hide() }
+    }
+
+    val pillColor = if (theme.darkIcons) Color(0xCCFFFFFF) else Color(0xCC1E1F22)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(theme.listScrim)
+            // Peeche ka home / drawer touch na le.
+            .pointerInput(Unit) { detectTapGestures { } }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 22.dp, vertical = 14.dp)
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(CircleShape)
+                    .background(pillColor)
+                    .padding(start = 26.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = state.query,
+                    onValueChange = { state.query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = theme.text, fontSize = 17.sp).withFont(),
+                    cursorBrush = SolidColor(theme.text),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(
+                        onGo = { results.firstOrNull()?.let { onLaunch(it) } }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focus),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (state.query.isEmpty()) {
+                                MistText(
+                                    text = "Search apps",
+                                    style = TextStyle(color = theme.faint, fontSize = 17.sp)
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+                Pressable(onClick = { state.openSettings() }) { pressed ->
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .alpha(if (pressed) 0.5f else 1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GlyphIcon(Glyph.MORE, theme.text, Modifier.size(24.dp))
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(top = 22.dp, bottom = 96.dp)
+            ) {
+                items(results, key = { it.key }) { app ->
+                    AppRow(
+                        app = app,
+                        dot = state.showDots && notifs.containsKey(app.packageName),
+                        onClick = { onLaunch(app) },
+                        onLongClick = { state.sheetApp = app },
+                        subtitle = if (query.isEmpty()) "Recently installed" else null
+                    )
+                }
+                if (results.isEmpty()) {
+                    item {
+                        MistText(
+                            text = if (query.isEmpty()) "Nothing here yet" else "No apps found",
+                            modifier = Modifier.padding(horizontal = ListPad, vertical = 12.dp),
+                            style = TextStyle(color = theme.faint, fontSize = 16.sp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Keyboard ka gol button: dabane par keyboard khulta / band hota hai.
+        Pressable(
+            onClick = {
+                if (imeVisible) {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                } else {
+                    runCatching { focus.requestFocus() }
+                    keyboard?.show()
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(end = 56.dp, bottom = 28.dp)
+        ) { pressed ->
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .shadow(6.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD9D9DC))
+                    .alpha(if (pressed) 0.8f else 1f),
+                contentAlignment = Alignment.Center
+            ) {
+                GlyphIcon(Glyph.KEYBOARD, Color(0xFF2B2D33), Modifier.size(28.dp))
+            }
+        }
+    }
+}
