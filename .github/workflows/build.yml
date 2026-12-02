@@ -1,12 +1,13 @@
 # Mist Launcher APK builder.
-# Is repo mein ye file (.github/workflows/build.yml) aur p1.txt ... p14.txt hone chahiye.
-# v1.10: Home aur Drawer ke icon/naam size alag-alag + Home par glass Folder tiles (shape, size, glass, border, title, names sab badal sakte hain).
-# v1.9: 3 naye icon looks (3D Clay, Gradient, Dark glass) + Settings > Icon & app size (icons / app names chhote-bade).
-# v1.8: home ke pinned apps ko kahin bhi khiskana (Move on home), clock move, A-Z wave rail on-off, signing secret.
-# Sabse aakhri file p14.txt commit hote hi APK banna shuru ho jata hai.
-# Agar pehle p1..p13 the to ab p1..p14 sab files replace / add karo (p14 nayi ho sakti hai).
+# NAYA TAREEKA (v1.11): ab p1..p14 wali lambi files nahi hain.
+#   - Repo ke root mein seedhi .kt files hoti hain (HomeScreen.kt, LauncherState.kt ...) aur ek chhoti base.txt.
+#   - Update mein sirf wahi .kt files "Add file > Upload files" se upload karo jo badli hain (ek hi commit mein sab).
+#   - Commit hote hi APK apne aap banta hai. Har build ka versionCode khud badhta hai, isliye update seedha install hota hai.
+#   - base.txt (gradle, manifest, res) kabhi-kabhi hi badalta hai.
+# v1.11: 2 naye fonts (Instrument Serif, Fraunces) + Home/Drawer alag size + Folder tiles.
+# Update seedha install ho iske liye GitHub Secret MIST_KEYSTORE_B64 set hona chahiye (neeche "Signing key" step).
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
-# Purani u1a.txt / u1b.txt ab zaroori nahi: delete kar sakte ho.
+# Purani p1.txt ... p14.txt aur u1a/u1b ab zaroori nahi: delete kar sakte ho.
 
 
 name: Build Mist Launcher APK
@@ -14,7 +15,7 @@ name: Build Mist Launcher APK
 on:
   workflow_dispatch:
   push:
-    paths: [ 'p14.txt' ]
+    paths: [ '*.kt', 'base.txt', '.github/workflows/build.yml' ]
 
 permissions:
   contents: write
@@ -25,42 +26,59 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check parts and unpack project
+      - name: Assemble project (base.txt + .kt files)
         run: |
-          ok=1
-          : > .parts.list
-          while read -r f want; do
-            echo "$f" >> .parts.list
+          # base.txt: gradle, manifest aur res files. Kotlin files root se seedhe sahi folder mein jaati hain.
+          if [ ! -f base.txt ]; then
+            echo "::error::base.txt nahi mila. Is file ko repo ke root mein upload karo."
+            exit 1
+          fi
+          if ! tr -d '[:space:]' < base.txt | base64 -d | tar xJ; then
+            echo "::error::base.txt padhi nahi ja saki (adhoori ya kharab file). Dobara upload karo."
+            exit 1
+          fi
+          D=app/src/main/java/com/mist/launcher
+          mkdir -p "$D"
+          missing=0
+          while read -r f; do
+            [ -n "$f" ] || continue
             if [ ! -f "$f" ]; then
-              echo "::error::$f nahi mila. Isi naam se file banao aur uska content paste karo."
-              ok=0
-              continue
-            fi
-            got=$(tr -d '[:space:]' < "$f" | sha256sum | cut -d' ' -f1)
-            if [ "$got" != "$want" ]; then
-              echo "::error::$f adhoori ya galat paste hui hai. Is file ko dobara copy karke paste karo."
-              ok=0
+              echo "::error::$f repo ke root mein nahi mila. Isse upload karo."
+              missing=1
             fi
           done <<'LIST'
-          p1.txt aa9fed73a14303b5b9adc661472aa0252deba304a519dd363c15f875011b8f0f
-          p2.txt 44550281e5e0622eeae9c16be2642e2a6264e04644a565c988bad0347da00aa0
-          p3.txt f32d19648874517b919520ab3708b765eba6e52cea94947650ff557e1b04387b
-          p4.txt 6b6f345befd72aa886b3290008b1e0bd96b519bd9f06f86caf39510bbac838ca
-          p5.txt 47faa089168c6b0adeeb7305e64d2c502cf9825eed1e1b70b04737ccea4f9ef6
-          p6.txt ff7a3966bf097c0f87bd90367c8f994f61e25ca79140c1899abe5bfba79a839b
-          p7.txt e98b8dac8be1556b667be76ed3fe62698c46c7c4286cea2760f5316ab3e44e27
-          p8.txt bc7cf803e53f23cbe8a0a4aef1e79369514cf147b3c808b622dc9a12ea572b8e
-          p9.txt 256b3425b7c24b63e0c6a52c5970764d7923d29ae588990d4c6fbf5ec7d4e85e
-          p10.txt e4b4136bad72b1fb55e94783356a511d7c5b4b46bb27de398ecc678e4e0f3a22
-          p11.txt 0d5bf08d8e27a4f81acf572f342c60f09ce6e5fc20f2646b7819660a4a56a36d
-          p12.txt 57eb1e8bbb91f2066a4914e3e097ee6539786326dcb2b06a70f7b61a0380c4b9
-          p13.txt 6a493c2b35c90cd0191aa1041812d29f104e63b35096730c40ad1029ae2b010c
-          p14.txt 4eb442b0958158476a2997c4dd3e9ffcdbe4996e27843bfd87f64be10a4c2729
+          ActionSheet.kt
+          Actions.kt
+          AlphabetScroller.kt
+          ClockStyles.kt
+          DrawerScreen.kt
+          FoldersScreen.kt
+          Fonts.kt
+          Glyphs.kt
+          HomeScreen.kt
+          HomeTiles.kt
+          IconData.kt
+          IconPacks.kt
+          IconStyle.kt
+          IconStyler.kt
+          LauncherRoot.kt
+          LauncherState.kt
+          MainActivity.kt
+          Notifications.kt
+          SearchScreen.kt
+          SettingsGlyphs.kt
+          SettingsScreen.kt
+          Theme.kt
+          Ui.kt
+          Usage.kt
           LIST
-          [ "$ok" = 1 ] || exit 1
-          # Parts isi order mein jodte hain (p10, p11 ... bhi sahi jagah par aate hain).
-          cat $(cat .parts.list) | tr -d '[:space:]' | base64 -d | tar xJ
-          rm -f .parts.list
+          [ "$missing" = 0 ] || exit 1
+          cp ./*.kt "$D/"
+          # Har build ka versionCode khud badhta hai (purane app se hamesha bada), taaki update seedha install ho.
+          sed -i "s/versionCode = [0-9]*/versionCode = $((GITHUB_RUN_NUMBER + 100))/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.11.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          grep -n "versionCode\|versionName" app/build.gradle.kts
+          echo "### Project: $(ls "$D"/*.kt | wc -l) Kotlin files, versionCode $((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download fonts
         run: |
@@ -80,6 +98,27 @@ jobs:
             get "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/fonts/ttf/JetBrainsMono-$w.ttf" "JetBrainsMono-$w.ttf"
             get "https://raw.githubusercontent.com/tokotype/PlusJakartaSans/master/fonts/ttf/PlusJakartaSans-$w.ttf" "PlusJakartaSans-$w.ttf"
           done
+          # Instrument Serif: sirf Regular hai. Light/Medium/Bold naam se bhi wahi file, taaki bold nakli (smudgy) na bane.
+          get "https://raw.githubusercontent.com/Instrument/instrument-serif/main/fonts/ttf/InstrumentSerif-Regular.ttf" "InstrumentSerif-Regular.ttf"
+          if [ -f "$F/InstrumentSerif-Regular.ttf" ]; then
+            for w in Light Medium Bold; do cp "$F/InstrumentSerif-Regular.ttf" "$F/InstrumentSerif-$w.ttf"; done
+          fi
+          # Fraunces: Google Fonts mein sirf variable font hai (default Black hota hai), isliye fonttools se
+          # 4 static weights banate hain (opsz 36, SOFT 0, WONK 0). Na bane to variable font hi copy hota hai.
+          if curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o fraunces-var.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf"; then
+            pip install -q fonttools >/dev/null 2>&1
+            for pair in Light:300 Regular:400 Medium:500 Bold:700; do
+              n="${pair%%:*}"; wt="${pair##*:}"
+              if fonttools varLib.instancer fraunces-var.ttf wght=$wt opsz=36 SOFT=0 WONK=0 -o "$F/Fraunces-$n.ttf" -q >/dev/null 2>&1; then
+                :
+              else
+                cp fraunces-var.ttf "$F/Fraunces-$n.ttf"
+                echo "::warning::Fraunces $n static nahi bana, variable font use hoga"
+              fi
+            done
+          else
+            echo "::warning::Fraunces font download nahi hua"
+          fi
           # Inter aur Inter Display (SF Pro jaisa look) rsms/inter release se.
           if curl -fsSL --retry 3 --retry-delay 2 --max-time 300 -o inter.zip https://github.com/rsms/inter/releases/download/v4.0/Inter-4.0.zip; then
             for w in Light Regular Medium Bold; do
@@ -150,8 +189,8 @@ jobs:
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10-${{ github.run_number }}
-          name: Mist Launcher v1.10 (build ${{ github.run_number }})
+          tag_name: v1.11-${{ github.run_number }}
+          name: Mist Launcher v1.11 (build ${{ github.run_number }})
           files: MistLauncher.apk
 
 
