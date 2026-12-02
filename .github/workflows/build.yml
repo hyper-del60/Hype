@@ -7,6 +7,7 @@
 # v1.11: 2 naye fonts (Instrument Serif, Fraunces) + Home/Drawer alag size + Folder tiles.
 # Update seedha install ho iske liye GitHub Secret MIST_KEYSTORE_B64 set hona chahiye (neeche "Signing key" step).
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
+# Summary mein do fingerprint dikhte hain: "Signing" (secret wali key) aur "APK signed with" (APK ki asli key). Dono same hone chahiye.
 # Purani p1.txt ... p14.txt aur u1a/u1b ab zaroori nahi: delete kar sakte ho.
 
 
@@ -142,13 +143,18 @@ jobs:
           # Secret MIST_KEYSTORE_B64 ho to har build usi key se sign hota hai, taaki naya APK purane ke upar seedha install ho.
           # Na ho to pehle jaisa (naya debug key) chalta rehta hai.
           if [ -n "$MIST_KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
+            mkdir -p ~/.android "$GITHUB_WORKSPACE/.android-user"
             printf '%s' "$MIST_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+            cp ~/.android/debug.keystore "$GITHUB_WORKSPACE/.android-user/debug.keystore"
+            # Gradle ko bhi seedha yahi folder batate hain, taaki woh pakka isi key ko use kare.
+            echo "ANDROID_USER_HOME=$GITHUB_WORKSPACE/.android-user" >> "$GITHUB_ENV"
             if keytool -list -v -keystore ~/.android/debug.keystore -storepass android > key-info.txt 2>&1; then
               fp=$(grep -m1 'SHA256:' key-info.txt | sed 's/^[[:space:]]*//')
               echo "Signing fingerprint: $fp"
-              echo "### Signing" >> "$GITHUB_STEP_SUMMARY"
+              echo "### Signing (secret wali key)" >> "$GITHUB_STEP_SUMMARY"
               echo "$fp" >> "$GITHUB_STEP_SUMMARY"
+              # Baad mein APK ki asli signature isi se milayenge.
+              echo "EXPECTED_FP=$(echo "$fp" | sed 's/^SHA256:[[:space:]]*//' | tr -d ': ' | tr 'A-F' 'a-f')" >> "$GITHUB_ENV"
             else
               echo "::error::MIST_KEYSTORE_B64 padhi nahi ja saki (galat ya adhoori paste). Secret dobara banao."
               exit 1
@@ -185,6 +191,34 @@ jobs:
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk MistLauncher.apk
+
+      - name: Verify APK signature
+        run: |
+          # APK ki ASLI signing key padhta hai aur Summary mein dikhata hai.
+          # Agar secret set hai aur APK kisi aur key se bana, to build yahin fail ho jaata hai (galat APK release nahi hota).
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::warning::apksigner nahi mila, signature verify nahi hua."
+            exit 0
+          fi
+          if ! out=$("$APKSIGNER" verify --print-certs MistLauncher.apk 2>&1); then
+            echo "::error::APK ka signature verify fail hua: $out"
+            exit 1
+          fi
+          fp=$(echo "$out" | grep -m1 -i 'certificate SHA-256 digest' | sed 's/.*: *//' | tr -d ' :' | tr 'A-F' 'a-f')
+          pretty=$(echo "$fp" | fold -w 2 | paste -sd: - | tr 'a-f' 'A-F')
+          echo "APK signed with: $pretty"
+          echo "### APK signed with" >> "$GITHUB_STEP_SUMMARY"
+          echo "$pretty" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$EXPECTED_FP" ]; then
+            if [ "$fp" = "$EXPECTED_FP" ]; then
+              echo "Secret wali key se sign hua: OK" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::APK secret wali key se sign nahi hua. APK: $pretty"
+              echo "APK secret wali key se sign NAHI hua (build roka gaya)." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          fi
 
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
