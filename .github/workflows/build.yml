@@ -6,6 +6,7 @@
 #   - base.txt (gradle, manifest, res) kabhi-kabhi hi badalta hai.
 # v1.11: 2 naye fonts (Instrument Serif, Fraunces) + Home/Drawer alag size + Folder tiles.
 # Update seedha install ho iske liye GitHub Secret MIST_KEYSTORE_B64 set hona chahiye (neeche "Signing key" step).
+# Secret na ho ya uski key badal jaye to build ROK diya jata hai (galat key wala APK release nahi hota).
 # APK "Releases" mein seedha .apk milti hai (zip nahi).
 # Summary mein do fingerprint dikhte hain: "Signing" (secret wali key) aur "APK signed with" (APK ki asli key). Dono same hone chahiye.
 # Purani p1.txt ... p14.txt aur u1a/u1b ab zaroori nahi: delete kar sakte ho.
@@ -75,11 +76,12 @@ jobs:
           LIST
           [ "$missing" = 0 ] || exit 1
           cp ./*.kt "$D/"
-          # Har build ka versionCode khud badhta hai (purane app se hamesha bada), taaki update seedha install ho.
-          sed -i "s/versionCode = [0-9]*/versionCode = $((GITHUB_RUN_NUMBER + 100))/" app/build.gradle.kts
+          # versionCode = abhi tak ke minute (time se): repo / run number reset ho tab bhi hamesha purane app se bada, taaki update seedha install ho.
+          VC=$(( $(date +%s) / 60 ))
+          sed -i "s/versionCode = [0-9]*/versionCode = $VC/" app/build.gradle.kts
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.11.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
           grep -n "versionCode\|versionName" app/build.gradle.kts
-          echo "### Project: $(ls "$D"/*.kt | wc -l) Kotlin files, versionCode $((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Project: $(ls "$D"/*.kt | wc -l) Kotlin files, versionCode $VC" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download fonts
         run: |
@@ -155,13 +157,23 @@ jobs:
               echo "$fp" >> "$GITHUB_STEP_SUMMARY"
               # Baad mein APK ki asli signature isi se milayenge.
               echo "EXPECTED_FP=$(echo "$fp" | sed 's/^SHA256:[[:space:]]*//' | tr -d ': ' | tr 'A-F' 'a-f')" >> "$GITHUB_ENV"
+              # Ye wahi key honi chahiye jo phone par installed APK mein hai. Jaan-bujh kar key badalni ho to PINNED_FP naya karo.
+              PINNED_FP="d0b57f6e2fc226bea355572fe023cc3946d40935105e5429e7da992edf9b979d"
+              NOW_FP=$(echo "$fp" | sed 's/^SHA256:[[:space:]]*//' | tr -d ': ' | tr 'A-F' 'a-f')
+              if [ "$NOW_FP" != "$PINNED_FP" ]; then
+                echo "::error::Secret MIST_KEYSTORE_B64 ki key badal gayi hai (ab: $fp). Isi wajah se update install nahi hota. Pehli wali keystore dobara secret mein daalo."
+                echo "### Build roka gaya: secret ki key badal gayi hai ($fp)" >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
             else
               echo "::error::MIST_KEYSTORE_B64 padhi nahi ja saki (galat ya adhoori paste). Secret dobara banao."
               exit 1
             fi
             rm -f key-info.txt
           else
-            echo "::warning::Secret MIST_KEYSTORE_B64 nahi mila: is build ki signing key naya debug key hai (update ke liye purana app uninstall karna pad sakta hai)."
+            echo "::error::Secret MIST_KEYSTORE_B64 nahi mila, isliye build roka gaya (bina secret ke har build ki key alag hoti hai aur update install nahi hota). Check karo: repo > Settings > Secrets and variables > Actions > tab 'Secrets' (Variables nahi) > 'Repository secrets' mein naam bilkul MIST_KEYSTORE_B64 ho."
+            echo "### Build roka gaya: secret MIST_KEYSTORE_B64 nahi mila" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - uses: gradle/actions/setup-gradle@v4
@@ -226,6 +238,7 @@ jobs:
           tag_name: v1.11-${{ github.run_number }}
           name: Mist Launcher v1.11 (build ${{ github.run_number }})
           files: MistLauncher.apk
+
 
 
 
