@@ -303,24 +303,24 @@ class WidgetStore(private val prefs: SharedPreferences) {
     fun checkAdd(text: String) {
         val t = text.trim().take(60)
         if (t.isEmpty() || checklist.size >= MAX_TASKS) return
-        setChecklist(checklist + CheckItem(t, false))
+        storeChecklist(checklist + CheckItem(t, false))
     }
 
     fun checkToggle(index: Int) {
         if (index !in checklist.indices) return
-        setChecklist(checklist.mapIndexed { i, item -> if (i == index) CheckItem(item.text, !item.done) else item })
+        storeChecklist(checklist.mapIndexed { i, item -> if (i == index) CheckItem(item.text, !item.done) else item })
     }
 
     fun checkRemove(index: Int) {
         if (index !in checklist.indices) return
-        setChecklist(checklist.filterIndexed { i, _ -> i != index })
+        storeChecklist(checklist.filterIndexed { i, _ -> i != index })
     }
 
     fun checkClearDone() {
-        setChecklist(checklist.filter { !it.done })
+        storeChecklist(checklist.filter { !it.done })
     }
 
-    private fun setChecklist(list: List<CheckItem>) {
+    private fun storeChecklist(list: List<CheckItem>) {
         checklist = list
         prefs.edit().putString("w_check", WidgetMath.checkEncode(list)).apply()
     }
