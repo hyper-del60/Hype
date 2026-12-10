@@ -136,11 +136,11 @@ fun HomeScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
             )
         }
 
-        if (clockFloating) {
+        if (clockFloating && state.sw.on("clock")) {
             FloatingClock(state)
         }
 
-        FloatingApps(
+        if (state.sw.on("apps")) FloatingApps(
             state = state,
             onLaunch = onLaunch,
             expandedKey = expandedKey,
@@ -484,7 +484,10 @@ private fun HomeContent(
             .fillMaxSize()
             .background(dimColor)
             .background(
-                Brush.verticalGradient(listOf(theme.scrimTop, Color.Transparent, theme.scrimBottom))
+                Brush.verticalGradient(
+                    if (state.sw.on("shade")) listOf(theme.scrimTop, Color.Transparent, theme.scrimBottom)
+                    else listOf(Color.Transparent, Color.Transparent)
+                )
             )
             .pointerInput(Unit) {
                 var dx = 0f
@@ -499,16 +502,16 @@ private fun HomeContent(
                         if (state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode) {
                             // Kuch khiskate waqt swipe gestures band.
                         } else if (abs(dy) > abs(dx)) {
-                            if (dy < -threshold) {
+                            if (dy < -threshold && state.sw.on("up")) {
                                 state.openDrawer()
-                            } else if (dy > threshold) {
+                            } else if (dy > threshold && state.sw.on("down")) {
                                 if (state.swipeDownSearch) {
                                     state.openSearch()
                                 } else {
                                     Actions.expandNotifications(context)
                                 }
                             }
-                        } else if (dx > threshold) {
+                        } else if (dx > threshold && state.sw.on("right")) {
                             state.openFolders()
                         }
                     },
@@ -518,13 +521,22 @@ private fun HomeContent(
                     }
                 )
             }
+            // Safety: swipe up band ho to khali jagah dabaye rakhne se switches khulte hain.
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = {
+                    if (!state.sw.on("up")) {
+                        state.settingsPage = "switches"
+                        state.settingsOpen = true
+                    }
+                })
+            }
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
             .padding(start = 32.dp, end = if (railVisible) 52.dp else 32.dp)
     ) {
         // Clock par tap = Clock app (alarms). Settings ab sirf drawer ke neeche "Mist settings" se.
-        if (clockInColumn) {
+        if (clockInColumn && state.sw.on("clock")) {
             Pressable(
                 onClick = { Actions.openClock(context) },
                 onLongClick = { state.startClockMove() },
@@ -577,7 +589,9 @@ private fun HomeContent(
                     Spacer(Modifier.height(20.dp))
                 }
 
-                if (pinned.isEmpty()) {
+                if (!state.sw.on("apps")) {
+                    // Home apps band.
+                } else if (pinned.isEmpty()) {
                     MistText(
                         text = "Swipe up for all apps\n" +
                             "Swipe down to search\n" +
@@ -607,7 +621,7 @@ private fun HomeContent(
                             )
                         }
                         // Focus mode mein notifications home se hat jaate hain.
-                        val list = if (state.focusMode) emptyList<NotifItem>() else notifs[app.packageName].orEmpty()
+                        val list = if (state.focusMode || !state.sw.on("notif")) emptyList<NotifItem>() else notifs[app.packageName].orEmpty()
                         val latest = list.firstOrNull()
                         if (latest != null) {
                             NotifBlock(

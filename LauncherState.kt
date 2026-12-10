@@ -171,6 +171,8 @@ class LauncherState(context: Context) {
     /** Home ke widgets (clock, focus timer, stats, weather, music...): setting, design, size, jagah (Widgets.kt). */
     val widgets = WidgetStore(prefs)
 
+    val sw = FeatureSwitches(prefs)
+
     /** Clock ki jagah (dp, screen ke top-left se); -1 = default jagah. */
     var clockX by mutableFloatStateOf(prefs.getFloat(KEY_CLOCK_X, -1f))
         private set

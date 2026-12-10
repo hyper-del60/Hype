@@ -101,6 +101,7 @@ fun SettingsScreen(state: LauncherState) {
                 "widgets" -> WidgetsPage(state)
                 "notifications" -> NotificationsPage(state)
                 "usage" -> UsagePage(state)
+                "switches" -> SwitchesPage(state)
                 else -> if (current != null && current.startsWith("widget:")) {
                     WidgetDetailPage(state, current.removePrefix("widget:"))
                 } else {
@@ -145,6 +146,14 @@ private fun HubPage(state: LauncherState) {
     val limitIndex = LimitValues.indexOf(state.usageLimitMin).coerceAtLeast(0)
 
     PageScaffold(title = "Settings", subtitle = "Mist Launcher") {
+        GroupCard {
+            NavRow(
+                title = "On / Off",
+                subtitle = "Turn each thing on or off",
+                onClick = { state.settingsPage = "switches" }
+            ) { tint -> SGlyphIcon(SGlyph.HOME, tint, Modifier.size(20.dp)) }
+        }
+
         GroupLabel("PERSONALIZE")
         GroupCard {
             NavRow(
