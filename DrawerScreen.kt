@@ -1,5 +1,6 @@
 package com.mist.launcher
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,6 +62,7 @@ private sealed interface Entry {
     data class Head(val title: String, val letter: Char?) : Entry
     data class AppItem(val app: AppEntry) : Entry
     data class Tool(val id: String) : Entry
+    data class Grid(val apps: List<AppEntry>) : Entry
     object Empty : Entry
 }
 
@@ -69,6 +71,7 @@ private fun entryKey(entry: Entry): String = when (entry) {
     is Entry.AppItem -> entry.app.key
     is Entry.Tool -> "t:" + entry.id
     Entry.Empty -> "empty"
+    is Entry.Grid -> "g:" + entry.apps.first().key
 }
 
 /** Icon aur letters ka left margin (Niagara ki list jaisa). */
@@ -107,7 +110,11 @@ fun DrawerScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     val hiddenView = state.hiddenView
     val focusMode = state.focusMode
     // List sirf tab dobara banti hai jab apps / hidden / focus badle (scroll ya touch par nahi).
-    val entries = remember(list, hiddenView, focusMode) { buildEntries(list, hiddenView, focusMode) }
+    val grid = state.drawerStyle == 2
+    val entries = remember(list, hiddenView, focusMode, grid) {
+        val base = buildEntries(list, hiddenView, focusMode)
+        if (grid) toGrid(base) else base
+    }
     val railOn = state.railDrawer && letters.size > 1
 
     val listState = rememberLazyListState()
@@ -206,6 +213,7 @@ fun DrawerScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                 val entryLetter: Char? = when (entry) {
                     is Entry.Head -> entry.letter
                     is Entry.AppItem -> bucketOf(entry.app.label)
+                    is Entry.Grid -> bucketOf(entry.apps.first().label)
                     else -> null
                 }
                 val faded = scrub != null && entryLetter != activeLetter
@@ -215,7 +223,15 @@ fun DrawerScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                     when (entry) {
                         is Entry.Head -> SectionHead(entry.title)
 
+                        is Entry.Grid -> GridRow(
+                            apps = entry.apps,
+                            dot = { state.showDots && notifs.containsKey(it.packageName) },
+                            onClick = onLaunch,
+                            onLongClick = { state.sheetApp = it }
+                        )
+
                         is Entry.AppItem -> AppRow(
+                            showIcon = state.drawerStyle != 1,
                             app = entry.app,
                             dot = state.showDots && notifs.containsKey(entry.app.packageName),
                             onClick = { onLaunch(entry.app) },
@@ -374,7 +390,8 @@ fun AppRow(
     dot: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    subtitle: String? = null
+    subtitle: String? = null,
+    showIcon: Boolean = true
 ) {
     val theme = LocalTheme.current
     val textScale = LocalTextScale.current
@@ -390,7 +407,7 @@ fun AppRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Icon look (Original / Monochrome / Monogram / Duotone) ya Text only: sirf naam.
-            if (LocalIconStyle.current.look != LOOK_TEXT) {
+            if (showIcon && LocalIconStyle.current.look != LOOK_TEXT) {
                 AppIcon(app, 34.dp)
                 Spacer(Modifier.width(22.dp))
             }
@@ -429,5 +446,66 @@ fun AppRow(
                 )
             }
         }
+    }
+}
+
+private const val GRID_COLS = 4
+
+private fun toGrid(entries: List<Entry>): List<Entry> = buildList {
+    val row = ArrayList<AppEntry>()
+    fun flush() {
+        if (row.isNotEmpty()) add(Entry.Grid(row.toList()))
+        row.clear()
+    }
+    entries.forEach { e ->
+        if (e is Entry.AppItem) {
+            row.add(e.app)
+            if (row.size == GRID_COLS) flush()
+        } else {
+            flush()
+            add(e)
+        }
+    }
+    flush()
+}
+
+@Composable
+private fun GridRow(
+    apps: List<AppEntry>,
+    dot: (AppEntry) -> Boolean,
+    onClick: (AppEntry) -> Unit,
+    onLongClick: (AppEntry) -> Unit
+) {
+    val theme = LocalTheme.current
+    val textScale = LocalTextScale.current
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp)) {
+        apps.forEach { app ->
+            Pressable(
+                onClick = { onClick(app) },
+                onLongClick = { onLongClick(app) },
+                modifier = Modifier.weight(1f)
+            ) { pressed ->
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp).alpha(if (pressed) 0.5f else 1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (LocalIconStyle.current.look != LOOK_TEXT) {
+                        AppIcon(app, 48.dp)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    MistText(
+                        text = app.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(
+                            color = if (dot(app)) theme.accent else theme.text,
+                            fontSize = (12f * textScale).sp,
+                            shadow = theme.shadow
+                        )
+                    )
+                }
+            }
+        }
+        repeat(GRID_COLS - apps.size) { Spacer(Modifier.weight(1f)) }
     }
 }

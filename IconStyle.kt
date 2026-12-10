@@ -1,5 +1,7 @@
 package com.mist.launcher
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -134,4 +136,11 @@ private fun OriginalIcon(
     } else {
         Spacer(modifier.size(size))
     }
+}
+
+/** Drawer, search aur folders ka apna icon look. */
+@Composable
+fun DrawerIconStyle(state: LauncherState, content: @Composable () -> Unit) {
+    val style = remember(state.drawerLook, state.styledIcons) { IconStyle(state.drawerLook, state.styledIcons) }
+    CompositionLocalProvider(LocalIconStyle provides style, content = content)
 }

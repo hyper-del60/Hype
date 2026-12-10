@@ -61,7 +61,7 @@ fun LauncherRoot(state: LauncherState) {
     LaunchedEffect(Unit) { state.refresh() }
 
     // Monochrome / Duotone icons background mein bante hain (jab look ya app list badle).
-    LaunchedEffect(state.apps, state.iconLook) { state.ensureStyled() }
+    LaunchedEffect(state.apps, state.iconLook, state.drawerLook) { state.ensureStyled() }
 
     // Chuna hua font (assets/fonts se) aur icon look poore launcher mein.
     val fontIndex = state.fontIndex.coerceIn(0, MistFonts.lastIndex)
@@ -248,6 +248,6 @@ private fun DrawerScales(state: LauncherState, content: @Composable () -> Unit) 
     CompositionLocalProvider(
         LocalIconScale provides state.drawerIconScale,
         LocalTextScale provides state.drawerTextScale,
-        content = content
+        content = { DrawerIconStyle(state, content) }
     )
 }

@@ -242,8 +242,17 @@ private fun AppearancePage(state: LauncherState) {
         OptionBlock("THEME", "Ink = dark text, for bright wallpapers.") {
             Chips(Themes.map { it.name }, state.themeIndex, perRow = 4) { state.chooseTheme(it) }
         }
-        OptionBlock("ICON LOOK", "Used in the app list, search, folders and icon-style home.") {
+        OptionBlock("HOME ICON LOOK", "Home screen and folder tiles.") {
             Chips(IconLookNames, state.iconLook, perRow = 2) { state.updateIconLook(it) }
+        }
+        OptionBlock("HOME STYLE", "Icons show only in the two icon styles.") {
+            Chips(HomeLabels, state.homeStyle, perRow = 2) { state.updateHomeStyle(it) }
+        }
+        OptionBlock("DRAWER ICON LOOK", "App drawer, search and folders.") {
+            Chips(IconLookNames, state.drawerLook, perRow = 2) { state.updateDrawerLook(it) }
+        }
+        OptionBlock("DRAWER STYLE", "Layout of the app drawer.") {
+            Chips(listOf("Icon + name", "Names", "Icon grid"), state.drawerStyle, perRow = 2) { state.updateDrawerStyle(it) }
         }
         OptionBlock("FONT", "Applies to the whole launcher, clock date format follows the font.") {
             Chips(fontNames, state.fontIndex, perRow = 2, families = fontFamilies) { state.updateFont(it) }
@@ -485,7 +494,7 @@ private fun SizePage(state: LauncherState) {
         }
 
         GroupLabel("APP DRAWER")
-        DrawerSizePreview(state)
+        DrawerIconStyle(state) { DrawerSizePreview(state) }
 
         OptionBlock(
             "DRAWER  ·  ICON SIZE  ·  ${pctOf(state.drawerIconScale)}",

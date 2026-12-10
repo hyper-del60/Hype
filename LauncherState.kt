@@ -173,6 +173,24 @@ class LauncherState(context: Context) {
 
     val sw = FeatureSwitches(prefs)
 
+    var drawerLook by mutableIntStateOf(
+        prefs.getInt("drawer_look", prefs.getInt(KEY_LOOK, LOOK_ORIGINAL)).coerceIn(0, LOOK_COUNT - 1)
+    )
+        private set
+
+    var drawerStyle by mutableIntStateOf(prefs.getInt("drawer_style", 0).coerceIn(0, 2))
+        private set
+
+    fun updateDrawerLook(look: Int) {
+        drawerLook = look.coerceIn(0, LOOK_COUNT - 1)
+        prefs.edit().putInt("drawer_look", drawerLook).apply()
+    }
+
+    fun updateDrawerStyle(style: Int) {
+        drawerStyle = style.coerceIn(0, 2)
+        prefs.edit().putInt("drawer_style", drawerStyle).apply()
+    }
+
     /** Clock ki jagah (dp, screen ke top-left se); -1 = default jagah. */
     var clockX by mutableFloatStateOf(prefs.getFloat(KEY_CLOCK_X, -1f))
         private set
@@ -503,7 +521,7 @@ class LauncherState(context: Context) {
 
     fun updateIconLook(look: Int) {
         iconLook = look.coerceIn(0, LOOK_COUNT - 1)
-        prefs.edit().putInt(KEY_LOOK, iconLook).apply()
+        prefs.edit().putInt(KEY_LOOK, iconLook).putInt("drawer_look", drawerLook).apply()
     }
 
     fun updateIconScale(value: Float) {
@@ -769,18 +787,20 @@ class LauncherState(context: Context) {
 
     /** Chune hue look (Monochrome / Duotone / Dark tile / Grey tile / 3D Clay / Gradient / Dark glass) ke icons background mein banao; ek baar bane to cache rehte hain. */
     suspend fun ensureStyled() {
-        val look = iconLook
+        val looks = setOf(iconLook, drawerLook)
+        // Pack icons bade bitmap hain: jo pack kahin use nahi ho raha uske bitmaps hata do.
+        val keep = styledIcons.filterKeys { k ->
+            val l = k.substringBefore(':').toIntOrNull() ?: -1
+            l < LOOK_CLAY || l in looks
+        }
+        if (keep.size != styledIcons.size) styledIcons = keep
+        looks.forEach { buildLook(it) }
+    }
+
+    private suspend fun buildLook(look: Int) {
         val needsBitmaps = look == LOOK_MONO || look == LOOK_TINT || look == LOOK_TILE ||
             look == LOOK_SLATE || look >= LOOK_CLAY
         if (!needsBitmaps) return
-        // Pack icons bade bitmap hain: dusre pack ke bitmaps hata do taaki memory na bhare.
-        if (look >= LOOK_CLAY) {
-            val keep = styledIcons.filterKeys { k ->
-                val l = k.substringBefore(':').toIntOrNull() ?: -1
-                l < LOOK_CLAY || l == look
-            }
-            if (keep.size != styledIcons.size) styledIcons = keep
-        }
         val missing = apps.filter { "$look:${it.key}" !in styledIcons }
         if (missing.isEmpty()) return
         val built = withContext(Dispatchers.Default) {
