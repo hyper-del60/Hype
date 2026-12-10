@@ -168,6 +168,9 @@ class LauncherState(context: Context) {
     var railDrawer by mutableStateOf(prefs.getBoolean(KEY_RAIL_DRAWER, true))
         private set
 
+    /** Home ke widgets (clock, focus timer, stats, weather, music...): setting, design, size, jagah (Widgets.kt). */
+    val widgets = WidgetStore(prefs)
+
     /** Clock ki jagah (dp, screen ke top-left se); -1 = default jagah. */
     var clockX by mutableFloatStateOf(prefs.getFloat(KEY_CLOCK_X, -1f))
         private set
@@ -338,6 +341,7 @@ class LauncherState(context: Context) {
     fun closeAll() {
         clockMoveMode = false
         homeMoveMode = false
+        widgets.moveMode = false
         drawerOpen = false
         foldersOpen = false
         settingsOpen = false
@@ -356,6 +360,7 @@ class LauncherState(context: Context) {
         when {
             clockMoveMode -> endClockMove()
             homeMoveMode -> endHomeMove()
+            widgets.moveMode -> endWidgetMove()
             sheetApp != null -> sheetApp = null
             breakerApp != null -> breakerApp = null
             settingsOpen -> if (settingsPage != null) settingsPage = null else settingsOpen = false
@@ -621,6 +626,8 @@ class LauncherState(context: Context) {
         sheetApp = null
         scrubLetter = null
         railTouchY = -1f
+        homeMoveMode = false
+        widgets.moveMode = false
         clockMoveMode = true
     }
 
@@ -648,6 +655,42 @@ class LauncherState(context: Context) {
         clockMoveMode = false
     }
 
+    // ---- widgets ko khiskana ----
+
+    /** Settings band karke home par widgets ka move mode shuru karo (koi widget on na ho to kuch nahi hota). */
+    fun startWidgetMove() {
+        if (widgets.activeCount == 0) return
+        searchOpen = false
+        foldersOpen = false
+        settingsOpen = false
+        settingsPage = null
+        drawerOpen = false
+        hiddenView = false
+        sheetApp = null
+        scrubLetter = null
+        railTouchY = -1f
+        clockMoveMode = false
+        homeMoveMode = false
+        widgets.moveMode = true
+    }
+
+    fun endWidgetMove() {
+        widgets.savePositions()
+        widgets.moveMode = false
+    }
+
+    /** Sab widgets wapas default jagah. */
+    fun resetWidgetPositions() {
+        widgets.resetPositions()
+        widgets.moveMode = false
+    }
+
+    /** Home ke widget se seedha uski settings kholo. */
+    fun openWidgetSettings(id: String) {
+        settingsPage = "widget:$id"
+        settingsOpen = true
+    }
+
     // ---- home ke apps ko khiskana ----
 
     /** Kam se kam ek pinned app ki jagah badli hui hai. */
@@ -667,6 +710,7 @@ class LauncherState(context: Context) {
         scrubLetter = null
         railTouchY = -1f
         clockMoveMode = false
+        widgets.moveMode = false
         homeMoveMode = true
     }
 

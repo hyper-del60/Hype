@@ -98,9 +98,14 @@ fun SettingsScreen(state: LauncherState) {
                 "apps" -> AppsPage(state)
                 "size" -> SizePage(state)
                 "tiles" -> TilesPage(state)
+                "widgets" -> WidgetsPage(state)
                 "notifications" -> NotificationsPage(state)
                 "usage" -> UsagePage(state)
-                else -> HubPage(state)
+                else -> if (current != null && current.startsWith("widget:")) {
+                    WidgetDetailPage(state, current.removePrefix("widget:"))
+                } else {
+                    HubPage(state)
+                }
             }
         }
 
@@ -117,7 +122,12 @@ fun SettingsScreen(state: LauncherState) {
                     GlyphIcon(Glyph.FOCUS, tint, Modifier.size(20.dp))
                 }
             } else {
-                BarButton(label = "Back", onClick = { state.settingsPage = null }) { tint ->
+                BarButton(
+                    label = "Back",
+                    onClick = {
+                        state.settingsPage = if (page.startsWith("widget:")) "widgets" else null
+                    }
+                ) { tint ->
                     SGlyphIcon(SGlyph.BACK, tint, Modifier.size(20.dp))
                 }
             }
@@ -157,6 +167,16 @@ private fun HubPage(state: LauncherState) {
                     "Off · glass tiles on home"
                 },
                 onClick = { state.settingsPage = "tiles" }
+            ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            NavRow(
+                title = "Widgets",
+                subtitle = if (state.widgets.activeCount == 0) {
+                    "Clock, timer, stats, weather and more"
+                } else {
+                    "${state.widgets.activeCount} on home \u00B7 design, size and position"
+                },
+                onClick = { state.settingsPage = "widgets" }
             ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
             RowDivider()
             NavRow(
@@ -425,7 +445,7 @@ private fun UsagePage(state: LauncherState) {
     }
 }
 
-private fun pctOf(v: Float): String = "${(v * 100f).roundToInt()}%"
+internal fun pctOf(v: Float): String = "${(v * 100f).roundToInt()}%"
 
 @Composable
 private fun SizePage(state: LauncherState) {
@@ -492,7 +512,7 @@ private fun SizePage(state: LauncherState) {
 }
 
 /** 5% ke steps mein. */
-private fun snap(v: Float): Float = (v * 20f).roundToInt() / 20f
+internal fun snap(v: Float): Float = (v * 20f).roundToInt() / 20f
 
 /** Home ka live preview: chune hue icon look aur home ke size mein 3 apps (icon ke neeche naam). */
 @Composable
@@ -649,7 +669,7 @@ private fun TilePreview(state: LauncherState) {
 
 /** Seedha slider: ungli se khiskao ya kisi jagah tap karo. */
 @Composable
-private fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
+internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
     val theme = LocalTheme.current
     val frac = ((value - min) / (max - min)).coerceIn(0f, 1f)
     Box(
@@ -706,7 +726,7 @@ private fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) -
  * saare actions neeche ya list mein hain.
  */
 @Composable
-private fun PageScaffold(
+internal fun PageScaffold(
     title: String,
     subtitle: String,
     content: @Composable ColumnScope.() -> Unit
@@ -822,7 +842,7 @@ private fun BarButton(
 // ---------------------------------------------------------------- list pieces
 
 @Composable
-private fun GroupLabel(text: String) {
+internal fun GroupLabel(text: String) {
     val theme = LocalTheme.current
     MistText(
         text = text,
@@ -837,7 +857,7 @@ private fun GroupLabel(text: String) {
 }
 
 @Composable
-private fun Footer(text: String) {
+internal fun Footer(text: String) {
     val theme = LocalTheme.current
     MistText(
         text = text,
@@ -847,7 +867,7 @@ private fun Footer(text: String) {
 }
 
 @Composable
-private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
     val theme = LocalTheme.current
     Column(
         Modifier
@@ -859,7 +879,7 @@ private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun RowDivider() {
+internal fun RowDivider() {
     val theme = LocalTheme.current
     Box(
         Modifier
@@ -872,7 +892,7 @@ private fun RowDivider() {
 
 /** Ek option: upar chhota label, beech mein card (chips), neeche hint. */
 @Composable
-private fun OptionBlock(title: String, hint: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun OptionBlock(title: String, hint: String?, content: @Composable ColumnScope.() -> Unit) {
     GroupLabel(title)
     GroupCard { Column(Modifier.padding(14.dp), content = content) }
     if (hint != null) Footer(hint)
@@ -927,7 +947,7 @@ private fun RowShell(
 }
 
 @Composable
-private fun NavRow(
+internal fun NavRow(
     title: String,
     subtitle: String?,
     onClick: () -> Unit,
@@ -951,7 +971,7 @@ private fun NavRow(
 }
 
 @Composable
-private fun ToggleRow(
+internal fun ToggleRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
@@ -985,7 +1005,7 @@ private fun MistSwitch(checked: Boolean) {
 }
 
 @Composable
-private fun Chips(
+internal fun Chips(
     labels: List<String>,
     selected: Int,
     perRow: Int = 3,

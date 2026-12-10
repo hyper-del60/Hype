@@ -74,7 +74,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     val letters = state.drawerLetters
-    val moving = state.clockMoveMode || state.homeMoveMode
+    val moving = state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode
     // A-Z wave rail: Settings > Home screen se on/off. Kuch bhi move karte waqt chhup jaata hai.
     val railOn = state.railHome && letters.size > 1
     val showRail = railOn && !moving
@@ -146,6 +146,8 @@ fun HomeScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
             expandedKey = expandedKey,
             onExpand = { expandedKey = it }
         )
+
+        HomeWidgets(state)
 
         if (moving) {
             MoveBar(state, Modifier.align(Alignment.BottomCenter))
@@ -380,7 +382,11 @@ private fun MoveBar(state: LauncherState, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MistText(
-            text = if (state.homeMoveMode) "Drag the apps anywhere" else "Drag the clock anywhere",
+            text = when {
+                state.homeMoveMode -> "Drag the apps anywhere"
+                state.widgets.moveMode -> "Drag the widgets anywhere"
+                else -> "Drag the clock anywhere"
+            },
             style = TextStyle(
                 color = Color.White,
                 fontSize = 15.sp,
@@ -390,10 +396,18 @@ private fun MoveBar(state: LauncherState, modifier: Modifier) {
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MoveButton(label = "Reset", filled = false) {
-                if (state.homeMoveMode) state.resetAppPos() else state.resetClock()
+                when {
+                    state.homeMoveMode -> state.resetAppPos()
+                    state.widgets.moveMode -> state.resetWidgetPositions()
+                    else -> state.resetClock()
+                }
             }
             MoveButton(label = "Done", filled = true) {
-                if (state.homeMoveMode) state.endHomeMove() else state.endClockMove()
+                when {
+                    state.homeMoveMode -> state.endHomeMove()
+                    state.widgets.moveMode -> state.endWidgetMove()
+                    else -> state.endClockMove()
+                }
             }
         }
     }
@@ -482,7 +496,7 @@ private fun HomeContent(
                         dy = 0f
                     },
                     onDragEnd = {
-                        if (state.clockMoveMode || state.homeMoveMode) {
+                        if (state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode) {
                             // Kuch khiskate waqt swipe gestures band.
                         } else if (abs(dy) > abs(dx)) {
                             if (dy < -threshold) {
