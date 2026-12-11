@@ -70,6 +70,10 @@ class LauncherState(context: Context) {
     var themeIndex by mutableIntStateOf(prefs.getInt(KEY_THEME, 0).coerceIn(0, Themes.lastIndex))
         private set
 
+    /** Jo theme abhi dikhna chahiye (Settings > Appearance > Auto theme ke hisaab se). */
+    val activeThemeIndex: Int
+        get() = extras.activeTheme(themeIndex, Themes.size)
+
     var showDots by mutableStateOf(prefs.getBoolean(KEY_DOTS, true))
         private set
 
@@ -440,6 +444,7 @@ class LauncherState(context: Context) {
 
     fun openApp(app: AppEntry) {
         breakerApp = null
+        extras.recordLaunch(app.key)
         Actions.launch(appContext, app)
         closeAll()
     }

@@ -148,6 +148,7 @@ fun FoldersScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                             AppRow(
                                 app = app,
                                 dot = state.showDots && notifs.containsKey(app.packageName),
+                                dotCount = if (state.extras.notifCounts) notifs[app.packageName]?.size ?: 0 else 0,
                                 onClick = { onLaunch(app) },
                                 onLongClick = { state.sheetApp = app }
                             )

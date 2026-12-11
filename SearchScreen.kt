@@ -95,6 +95,19 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
         }
     }
 
+    // Search khaali ho to sabse zyada khole gaye apps (kam se kam 2 baar).
+    val frequent: List<AppEntry> = remember(query, apps, hidden, extras.frequentOn) {
+        if (query.isNotEmpty() || !extras.frequentOn) {
+            emptyList()
+        } else {
+            val byKey = apps.associateBy { it.key }
+            extras.frequentKeys(8).mapNotNull { byKey[it] }.filter { it.key !in hidden }.take(5)
+        }
+    }
+    val shownResults: List<AppEntry> = remember(results, frequent) {
+        if (frequent.isEmpty()) results else results.filter { r -> frequent.none { it.key == r.key } }
+    }
+
     val smart: List<SmartRow> = remember(
         query, extras.searchPhone, extras.searchUnits, extras.searchTimer, extras.searchSettings
     ) {
@@ -174,6 +187,28 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(top = 22.dp, bottom = 96.dp)
             ) {
+                if (query.isEmpty() && extras.clipboardRow) {
+                    item(key = "x-clip") {
+                        QuickRow(
+                            title = "Search your clipboard",
+                            subtitle = "Tap to paste what you copied",
+                            onClick = {
+                                val text = Quick.readClipboard(context)
+                                if (text != null) state.query = text
+                            }
+                        )
+                    }
+                }
+                items(frequent, key = { "x-freq-" + it.key }) { app ->
+                    AppRow(
+                        app = app,
+                        dot = state.showDots && notifs.containsKey(app.packageName),
+                        dotCount = if (extras.notifCounts) notifs[app.packageName]?.size ?: 0 else 0,
+                        onClick = { onLaunch(app) },
+                        onLongClick = { state.sheetApp = app },
+                        subtitle = "Often used"
+                    )
+                }
                 if (mathResult != null) {
                     item(key = "x-math") {
                         QuickRow(
@@ -202,10 +237,11 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     )
                 }
-                items(results, key = { it.key }) { app ->
+                items(shownResults, key = { it.key }) { app ->
                     AppRow(
                         app = app,
                         dot = state.showDots && notifs.containsKey(app.packageName),
+                        dotCount = if (extras.notifCounts) notifs[app.packageName]?.size ?: 0 else 0,
                         onClick = { onLaunch(app) },
                         onLongClick = { state.sheetApp = app },
                         subtitle = if (query.isEmpty()) "Recently installed" else null

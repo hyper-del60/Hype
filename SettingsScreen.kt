@@ -287,6 +287,7 @@ private fun AppearancePage(state: LauncherState) {
         OptionBlock("THEME", "Ink = dark text, for bright wallpapers.") {
             Chips(Themes.map { it.name }, state.themeIndex, perRow = 4) { state.chooseTheme(it) }
         }
+        AutoThemeBlock(state)
         OptionBlock("HOME ICON LOOK", "Home screen and folder tiles.") {
             Chips(IconLookNames, state.iconLook, perRow = 2) { state.updateIconLook(it) }
         }
@@ -467,6 +468,13 @@ private fun NotificationsPage(state: LauncherState) {
                 subtitle = "Small dot next to apps with notifications",
                 checked = state.showDots,
                 onChange = { state.updateShowDots(it) }
+            ) { tint -> GlyphIcon(Glyph.DOTS, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Notification count",
+                subtitle = "A number instead of a dot when an app has several",
+                checked = state.extras.notifCounts,
+                onChange = { state.extras.updateNotifCounts(it) }
             ) { tint -> GlyphIcon(Glyph.DOTS, tint, Modifier.size(20.dp)) }
         }
     }

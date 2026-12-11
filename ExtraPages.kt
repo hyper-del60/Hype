@@ -283,6 +283,20 @@ internal fun SearchPage(state: LauncherState) {
                 checked = ex.searchSettings,
                 onChange = { ex.updateSearchSettings(it) }
             ) { tint -> GlyphIcon(Glyph.SETTINGS, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Often used apps",
+                subtitle = "Your most opened apps show up when search is empty",
+                checked = ex.frequentOn,
+                onChange = { ex.updateFrequentOn(it) }
+            ) { tint -> GlyphIcon(Glyph.STAR, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Clipboard row",
+                subtitle = "Tap to search or act on what you copied",
+                checked = ex.clipboardRow,
+                onChange = { ex.updateClipboardRow(it) }
+            ) { tint -> GlyphIcon(Glyph.MORE, tint, Modifier.size(20.dp)) }
         }
         Footer("Calculator, converter, timer and settings work fully offline.")
     }
@@ -562,4 +576,40 @@ private fun WeekChart(report: WeekReport, nameOf: (String) -> String) {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------- Auto theme (Appearance page)
+
+@Composable
+internal fun AutoThemeBlock(state: LauncherState) {
+    val ex = state.extras
+    val names = remember { Themes.map { it.name } }
+    GroupLabel("AUTO THEME")
+    GroupCard {
+        ToggleRow(
+            title = "Change theme by time",
+            subtitle = if (ex.autoTheme) {
+                "Night ${fmtTime(ex.nightStart)} to ${fmtTime(ex.nightEnd)}"
+            } else {
+                "A different theme for day and night"
+            },
+            checked = ex.autoTheme,
+            onChange = { ex.updateAutoTheme(it) }
+        ) { tint -> GlyphIcon(Glyph.RECENT, tint, Modifier.size(20.dp)) }
+        if (ex.autoTheme) {
+            RowDivider()
+            TimeStepper("Night starts", ex.nightStart) { ex.updateNightStart(it) }
+            RowDivider()
+            TimeStepper("Night ends", ex.nightEnd) { ex.updateNightEnd(it) }
+        }
+    }
+    if (ex.autoTheme) {
+        OptionBlock("DAY THEME", "From ${fmtTime(ex.nightEnd)} until ${fmtTime(ex.nightStart)}.") {
+            Chips(names, ex.dayShown(state.themeIndex, names.size), perRow = 4) { ex.updateDayTheme(it) }
+        }
+        OptionBlock("NIGHT THEME", "From ${fmtTime(ex.nightStart)} until ${fmtTime(ex.nightEnd)}.") {
+            Chips(names, ex.nightShown(state.themeIndex, names.size), perRow = 4) { ex.updateNightTheme(it) }
+        }
+    }
+    Footer("Uses fixed times, so it works offline and needs no location permission.")
 }

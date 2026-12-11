@@ -56,7 +56,7 @@ fun LauncherRoot(state: LauncherState) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val theme = Themes[state.themeIndex.coerceIn(0, Themes.lastIndex)]
+    val theme = Themes[state.activeThemeIndex.coerceIn(0, Themes.lastIndex)]
 
     LaunchedEffect(Unit) { state.refresh() }
 

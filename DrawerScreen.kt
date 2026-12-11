@@ -234,6 +234,7 @@ fun DrawerScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                             showIcon = state.drawerStyle != 1,
                             app = entry.app,
                             dot = state.showDots && notifs.containsKey(entry.app.packageName),
+                            dotCount = if (state.extras.notifCounts) notifs[entry.app.packageName]?.size ?: 0 else 0,
                             onClick = { onLaunch(entry.app) },
                             onLongClick = { state.sheetApp = entry.app }
                         )
@@ -391,7 +392,8 @@ fun AppRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     subtitle: String? = null,
-    showIcon: Boolean = true
+    showIcon: Boolean = true,
+    dotCount: Int = 0
 ) {
     val theme = LocalTheme.current
     val textScale = LocalTextScale.current
@@ -438,12 +440,31 @@ fun AppRow(
             }
             if (dot) {
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(theme.accent)
-                )
+                if (dotCount > 1) {
+                    // Ek se zyada notification ho to dot ki jagah ginti.
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(theme.accent)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        MistText(
+                            text = if (dotCount > 99) "99+" else dotCount.toString(),
+                            style = TextStyle(
+                                color = theme.onAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(theme.accent)
+                    )
+                }
             }
         }
     }

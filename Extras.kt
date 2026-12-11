@@ -109,6 +109,138 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
         prefs.edit().putBoolean(K_SYS, v).apply()
     }
 
+    var frequentOn by mutableStateOf(prefs.getBoolean(K_FREQ, true))
+        private set
+
+    var clipboardRow by mutableStateOf(prefs.getBoolean(K_CLIP, true))
+        private set
+
+    var notifCounts by mutableStateOf(prefs.getBoolean(K_NCOUNT, true))
+        private set
+
+    fun updateFrequentOn(v: Boolean) {
+        frequentOn = v
+        prefs.edit().putBoolean(K_FREQ, v).apply()
+    }
+
+    fun updateClipboardRow(v: Boolean) {
+        clipboardRow = v
+        prefs.edit().putBoolean(K_CLIP, v).apply()
+    }
+
+    fun updateNotifCounts(v: Boolean) {
+        notifCounts = v
+        prefs.edit().putBoolean(K_NCOUNT, v).apply()
+    }
+
+    // ---- aksar use hone wale apps (search khulte hi dikhte hain) ----
+
+    private var launchCounts by mutableStateOf(readCounts())
+
+    private fun readCounts(): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        runCatching {
+            val obj = JSONObject(prefs.getString(K_COUNTS, "{}") ?: "{}")
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optInt(k, 0)
+                if (v > 0) out[k] = v
+            }
+        }
+        return out
+    }
+
+    /** App khulne par ek ginti badhao. Bahut badi hone par sab aadhi, taaki naye apps bhi upar aa sakein. */
+    fun recordLaunch(key: String) {
+        val m = LinkedHashMap(launchCounts)
+        m[key] = (m[key] ?: 0) + 1
+        if (m.values.sum() > 300) {
+            val it = m.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                val half = e.value / 2
+                if (half <= 0) it.remove() else e.setValue(half)
+            }
+        }
+        launchCounts = m
+        prefs.edit().putString(K_COUNTS, JSONObject(m).toString()).apply()
+    }
+
+    /** Kam se kam 2 baar khule apps, sabse zyada wale pehle. */
+    fun frequentKeys(limit: Int): List<String> =
+        launchCounts.entries
+            .filter { it.value >= 2 }
+            .sortedByDescending { it.value }
+            .take(limit)
+            .map { it.key }
+
+    // ---- theme time ke hisaab se ----
+
+    var autoTheme by mutableStateOf(prefs.getBoolean(K_AT, false))
+        private set
+
+    var dayTheme by mutableIntStateOf(prefs.getInt(K_AT_DAY, -1))
+        private set
+
+    var nightTheme by mutableIntStateOf(prefs.getInt(K_AT_NIGHT, -1))
+        private set
+
+    var nightStart by mutableIntStateOf(prefs.getInt(K_AT_FROM, 19 * 60))
+        private set
+
+    var nightEnd by mutableIntStateOf(prefs.getInt(K_AT_TO, 6 * 60))
+        private set
+
+    fun updateAutoTheme(v: Boolean) {
+        autoTheme = v
+        prefs.edit().putBoolean(K_AT, v).apply()
+    }
+
+    fun updateDayTheme(i: Int) {
+        dayTheme = i
+        prefs.edit().putInt(K_AT_DAY, i).apply()
+    }
+
+    fun updateNightTheme(i: Int) {
+        nightTheme = i
+        prefs.edit().putInt(K_AT_NIGHT, i).apply()
+    }
+
+    fun updateNightStart(min: Int) {
+        nightStart = min
+        prefs.edit().putInt(K_AT_FROM, min).apply()
+    }
+
+    fun updateNightEnd(min: Int) {
+        nightEnd = min
+        prefs.edit().putInt(K_AT_TO, min).apply()
+    }
+
+    private fun isNightNow(): Boolean {
+        if (nightStart == nightEnd) return false
+        val now = nowMin
+        return if (nightStart < nightEnd) {
+            now >= nightStart && now < nightEnd
+        } else {
+            now >= nightStart || now < nightEnd
+        }
+    }
+
+    /** Din/raat ka jo theme chunna ho (-1 = Appearance mein chuna hua). */
+    fun dayShown(manual: Int, count: Int): Int = if (dayTheme in 0 until count) dayTheme else manual
+
+    fun nightShown(manual: Int, count: Int): Int {
+        if (nightTheme in 0 until count) return nightTheme
+        return if (manual == 0) minOf(3, count - 1) else 0
+    }
+
+    /** Ab jo theme dikhna chahiye. Auto band ho to wahi jo Appearance mein chuna hai. */
+    fun activeTheme(manual: Int, count: Int): Int {
+        if (!autoTheme) return manual
+        return if (isNightNow()) nightShown(manual, count) else dayShown(manual, count)
+    }
+
     var contactsGranted by mutableStateOf(hasContactsPermission())
         private set
 
@@ -309,6 +441,7 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
 
     /** Settings / permission screen se wapas aane par status dobara padho. */
     fun refresh() {
+        nowMin = minuteOfDay()
         adminActive = isAdmin()
         contactsGranted = hasContactsPermission()
         if (!contactsGranted && searchContacts) updateSearchContacts(false)
@@ -319,6 +452,15 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
         const val K_WEB = "x_search_web"
         const val K_CONTACTS = "x_search_contacts"
         const val K_SHORTCUTS = "x_shortcuts"
+        const val K_FREQ = "x_frequent"
+        const val K_CLIP = "x_clipboard_row"
+        const val K_NCOUNT = "x_notif_counts"
+        const val K_COUNTS = "x_launch_counts"
+        const val K_AT = "x_auto_theme"
+        const val K_AT_DAY = "x_auto_theme_day"
+        const val K_AT_NIGHT = "x_auto_theme_night"
+        const val K_AT_FROM = "x_auto_theme_from"
+        const val K_AT_TO = "x_auto_theme_to"
         const val K_PHONE = "x_search_phone"
         const val K_UNITS = "x_search_units"
         const val K_TIMER = "x_search_timer"
@@ -507,6 +649,23 @@ object Quick {
         } catch (e: Exception) {
             Toast.makeText(context, "No dialer found", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Clipboard ka text (sirf tab padhte hain jab aap row par tap karo). Khaali ho to toast. */
+    fun readClipboard(context: Context): String? {
+        val text = try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip
+            if (clip == null || clip.itemCount == 0) null
+            else clip.getItemAt(0).coerceToText(context)?.toString()?.trim()
+        } catch (e: Exception) {
+            null
+        }
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            return null
+        }
+        return text.take(300)
     }
 
     fun sms(context: Context, number: String) {
