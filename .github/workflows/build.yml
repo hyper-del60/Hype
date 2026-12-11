@@ -4,6 +4,8 @@
 #   - Update mein sirf wahi .kt files "Add file > Upload files" se upload karo jo badli hain (ek hi commit mein sab).
 #   - Commit hote hi APK apne aap banta hai. Har build ka versionCode khud badhta hai, isliye update seedha install hota hai.
 #   - base.txt (gradle, manifest, res) kabhi-kabhi hi badalta hai.
+# v1.12: shortcuts, smart search, per-app limits + weekly report, focus schedule, hidden apps lock, backup/restore, double-tap lock, naya Settings layout.
+#   Naye: Extras.kt, ExtraPages.kt. base.txt badla (manifest + gradle). Ye sab ek hi commit mein upload karo.
 # v1.11: 2 naye fonts (Instrument Serif, Fraunces) + Home/Drawer alag size + Folder tiles.
 # Update seedha install ho iske liye GitHub Secret MIST_KEYSTORE_B64 set hona chahiye (neeche "Signing key" step).
 # Secret na ho ya uski key badal jaye to build ROK diya jata hai (galat key wala APK release nahi hota).
@@ -53,6 +55,8 @@ jobs:
           Actions.kt
           AlphabetScroller.kt
           ClockStyles.kt
+          ExtraPages.kt
+          Extras.kt
           DrawerScreen.kt
           FoldersScreen.kt
           Fonts.kt
@@ -79,7 +83,7 @@ jobs:
           # versionCode = abhi tak ke minute (time se): repo / run number reset ho tab bhi hamesha purane app se bada, taaki update seedha install ho.
           VC=$(( $(date +%s) / 60 ))
           sed -i "s/versionCode = [0-9]*/versionCode = $VC/" app/build.gradle.kts
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.11.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.12.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
           grep -n "versionCode\|versionName" app/build.gradle.kts
           echo "### Project: $(ls "$D"/*.kt | wc -l) Kotlin files, versionCode $VC" >> "$GITHUB_STEP_SUMMARY"
 
