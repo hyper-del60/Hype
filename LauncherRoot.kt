@@ -130,6 +130,14 @@ fun LauncherRoot(state: LauncherState) {
         if (!state.drawerOpen) focusManager.clearFocus()
     }
 
+    // Focus schedule ke liye: har kuch second mein abhi ka time update.
+    LaunchedEffect(Unit) {
+        while (true) {
+            state.extras.tick()
+            kotlinx.coroutines.delay(20_000L)
+        }
+    }
+
     // Launcher kabhi back se band nahi hona chahiye.
     BackHandler { state.back() }
 
@@ -194,6 +202,9 @@ fun LauncherRoot(state: LauncherState) {
             }
 
             state.sheetApp?.let { app ->
+                val shortcuts = remember(app.key, state.extras.shortcutsOn) {
+                    if (state.extras.shortcutsOn) Shortcuts.forApp(context, app.packageName) else emptyList()
+                }
                 ActionSheet(
                     app = app,
                     pinned = app.key in state.pinnedKeys,
@@ -226,7 +237,24 @@ fun LauncherRoot(state: LauncherState) {
                         Actions.uninstall(context, app.packageName)
                         state.sheetApp = null
                     },
-                    onDismiss = { state.sheetApp = null }
+                    onDismiss = { state.sheetApp = null },
+                    shortcuts = shortcuts,
+                    onShortcut = { info ->
+                        Shortcuts.start(context, info)
+                        state.closeAll()
+                    },
+                    limitLabel = state.extras.limitLabel(app.packageName, state.usageLimitMin),
+                    onLimit = {
+                        if (state.usageAccess) {
+                            state.extras.cycleLimit(app.packageName)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Grant usage access in Settings first",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 )
             }
 

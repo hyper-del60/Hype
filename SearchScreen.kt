@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -77,6 +78,20 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         { it.label.lowercase() }
                     )
                 )
+        }
+    }
+
+    // Extra results: calculator, contacts, web (Settings > Search).
+    val context = LocalContext.current
+    val extras = state.extras
+    val mathResult: String? = remember(query, extras.searchMath) {
+        if (extras.searchMath) QuickMath.eval(query) else null
+    }
+    val contacts: List<ContactHit> = remember(query, extras.searchContacts, extras.contactsGranted) {
+        if (extras.searchContacts && extras.contactsGranted && query.length >= 2) {
+            ContactSearch.find(context, query)
+        } else {
+            emptyList()
         }
     }
 
@@ -153,6 +168,22 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(top = 22.dp, bottom = 96.dp)
             ) {
+                if (mathResult != null) {
+                    item(key = "x-math") {
+                        QuickRow(
+                            title = "= $mathResult",
+                            subtitle = "Tap to copy",
+                            onClick = { Quick.copy(context, mathResult) }
+                        )
+                    }
+                }
+                items(contacts, key = { "x-contact-" + it.name + it.number }) { hit ->
+                    QuickRow(
+                        title = hit.name,
+                        subtitle = hit.number,
+                        onClick = { Quick.dial(context, hit.number) }
+                    )
+                }
                 items(results, key = { it.key }) { app ->
                     AppRow(
                         app = app,
@@ -162,7 +193,16 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         subtitle = if (query.isEmpty()) "Recently installed" else null
                     )
                 }
-                if (results.isEmpty()) {
+                if (query.isNotEmpty() && extras.searchWeb) {
+                    item(key = "x-web") {
+                        QuickRow(
+                            title = "Search the web",
+                            subtitle = "\u201C" + query + "\u201D",
+                            onClick = { Quick.web(context, query) }
+                        )
+                    }
+                }
+                if (results.isEmpty() && mathResult == null && contacts.isEmpty()) {
                     item {
                         MistText(
                             text = if (query.isEmpty()) "Nothing here yet" else "No apps found",

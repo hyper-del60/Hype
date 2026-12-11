@@ -3,7 +3,7 @@ package com.mist.launcher
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,12 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val state by lazy { LauncherState(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Hidden apps lock: fingerprint / screen-lock poochne ka kaam (Extras.kt > Biometrics).
+        state.authHandler = { title, onOk -> Biometrics.prompt(this, title, onOk) }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)

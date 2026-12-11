@@ -35,6 +35,22 @@ class LauncherState(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("mist_launcher", Context.MODE_PRIVATE)
 
+    /** Naye features ki settings: shortcuts, search extras, per-app limit, focus schedule, locks (Extras.kt). */
+    val extras = ExtraSettings(appContext, prefs)
+
+    /** MainActivity set karti hai: fingerprint / screen-lock poochne ka kaam (title, sahi hone par kya karna hai). */
+    var authHandler: ((String, () -> Unit) -> Unit)? = null
+
+    /** Auth chahiye to pooch kar, warna seedha onOk. */
+    fun withAuth(title: String, onOk: () -> Unit) {
+        val handler = authHandler
+        if (handler == null) onOk() else handler(title, onOk)
+    }
+
+    fun backupJson(): String = Backup.toJson(prefs)
+
+    fun restoreBackup(text: String): Int = Backup.restore(prefs, text)
+
     // ---- apps, pinned, hidden, folders ----
 
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
@@ -63,8 +79,12 @@ class LauncherState(context: Context) {
     var usageLimitMin by mutableIntStateOf(prefs.getInt(KEY_LIMIT, 0))
         private set
 
-    var focusMode by mutableStateOf(prefs.getBoolean(KEY_FOCUS, false))
+    var focusManual by mutableStateOf(prefs.getBoolean(KEY_FOCUS, false))
         private set
+
+    /** Focus tab on hai jab haath se on ho ya schedule ki window chal rahi ho (Settings > Focus). */
+    val focusMode: Boolean
+        get() = focusManual || extras.scheduleActive
 
     var dimLevel by mutableIntStateOf(prefs.getInt(KEY_DIM, 0).coerceIn(0, 2))
         private set
@@ -313,6 +333,7 @@ class LauncherState(context: Context) {
     fun refreshPermissions() {
         notifAccess = NotifActions.hasAccess(appContext)
         usageAccess = Usage.hasAccess(appContext)
+        extras.refresh()
     }
 
     // ---- navigation ----
@@ -351,6 +372,14 @@ class LauncherState(context: Context) {
 
     /** Settings se: drawer mein sirf hidden apps dikhao. */
     fun showHiddenApps() {
+        if (extras.hiddenLock) {
+            withAuth("Hidden apps") { openHiddenView() }
+        } else {
+            openHiddenView()
+        }
+    }
+
+    private fun openHiddenView() {
         searchOpen = false
         foldersOpen = false
         settingsOpen = false
@@ -397,9 +426,10 @@ class LauncherState(context: Context) {
     // ---- launching (+ usage breaker) ----
 
     fun requestLaunch(app: AppEntry) {
-        if (usageLimitMin > 0 && usageAccess) {
+        val limit = extras.limitFor(app.packageName, usageLimitMin)
+        if (limit > 0 && usageAccess) {
             val used = Usage.minutesToday(appContext, app.packageName)
-            if (used >= usageLimitMin) {
+            if (used >= limit) {
                 breakerMinutes = used
                 breakerApp = app
                 return
@@ -490,8 +520,10 @@ class LauncherState(context: Context) {
     }
 
     fun updateFocusMode(value: Boolean) {
-        focusMode = value
+        focusManual = value
         prefs.edit().putBoolean(KEY_FOCUS, value).apply()
+        // Schedule ki window mein haath se band karo to aaj ke liye schedule ruk jaata hai.
+        if (value) extras.clearPause() else extras.pauseToday()
     }
 
     fun updateDim(level: Int) {

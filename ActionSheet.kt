@@ -1,5 +1,6 @@
 package com.mist.launcher
 
+import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +41,11 @@ fun ActionSheet(
     onFolder: (Folder) -> Unit,
     onInfo: () -> Unit,
     onUninstall: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    shortcuts: List<ShortcutInfo> = emptyList(),
+    onShortcut: (ShortcutInfo) -> Unit = {},
+    limitLabel: String? = null,
+    onLimit: (() -> Unit)? = null
 ) {
     val theme = LocalTheme.current
     val scrimSource = remember { MutableInteractionSource() }
@@ -76,6 +81,18 @@ fun ActionSheet(
                     fontWeight = FontWeight.Medium
                 )
             )
+            if (shortcuts.isNotEmpty()) {
+                shortcuts.forEach { s ->
+                    SheetItem(Shortcuts.label(s), { onShortcut(s) })
+                }
+                Box(
+                    Modifier
+                        .padding(horizontal = 24.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 1.dp, max = 1.dp)
+                        .background(theme.faint.copy(alpha = 0.25f))
+                )
+            }
             SheetItem(if (pinned) "Remove from home" else "Pin to home", onPin)
             if (pinned && onMove != null) {
                 SheetItem("Move on home", onMove)
@@ -88,6 +105,9 @@ fun ActionSheet(
                 )
             }
             SheetItem(if (hidden) "Unhide" else "Hide", onHide)
+            if (limitLabel != null && onLimit != null) {
+                SheetItem("Daily limit: $limitLabel", onLimit)
+            }
             SheetItem("App info", onInfo)
             SheetItem("Uninstall", onUninstall, danger = true)
         }

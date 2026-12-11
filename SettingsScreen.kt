@@ -102,6 +102,10 @@ fun SettingsScreen(state: LauncherState) {
                 "notifications" -> NotificationsPage(state)
                 "usage" -> UsagePage(state)
                 "switches" -> SwitchesPage(state)
+                "focus" -> FocusPage(state)
+                "search" -> SearchPage(state)
+                "gestures" -> GesturesPage(state)
+                "backup" -> BackupPage(state)
                 else -> if (current != null && current.startsWith("widget:")) {
                     WidgetDetailPage(state, current.removePrefix("widget:"))
                 } else {
@@ -141,9 +145,17 @@ fun SettingsScreen(state: LauncherState) {
 @Composable
 private fun HubPage(state: LauncherState) {
     val theme = LocalTheme.current
+    val ex = state.extras
     val fontName = MistFonts[state.fontIndex.coerceIn(0, MistFonts.lastIndex)].name
     val lookName = IconLookNames.getOrElse(state.iconLook) { "" }
     val limitIndex = LimitValues.indexOf(state.usageLimitMin).coerceAtLeast(0)
+    val searchSummary = listOfNotNull(
+        if (ex.searchMath) "Calculator" else null,
+        if (ex.searchContacts && ex.contactsGranted) "Contacts" else null,
+        if (ex.searchWeb) "Web" else null
+    ).ifEmpty { listOf("Apps only") }.joinToString(" \u00B7 ")
+    val focusSummary = (if (state.focusMode) "On" else "Off") +
+        (if (ex.schedOn) " \u00B7 ${fmtTime(ex.schedStart)} to ${fmtTime(ex.schedEnd)}" else "")
 
     PageScaffold(title = "Settings", subtitle = "Mist Launcher") {
         GroupCard {
@@ -154,29 +166,38 @@ private fun HubPage(state: LauncherState) {
             ) { tint -> SGlyphIcon(SGlyph.HOME, tint, Modifier.size(20.dp)) }
         }
 
-        GroupLabel("PERSONALIZE")
+        GroupLabel("LOOK & FEEL")
         GroupCard {
             NavRow(
                 title = "Appearance",
-                subtitle = "${theme.name} · $lookName · $fontName",
+                subtitle = "${theme.name} \u00B7 $lookName \u00B7 $fontName",
                 onClick = { state.settingsPage = "appearance" }
             ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
             RowDivider()
             NavRow(
                 title = "Icon & app size",
-                subtitle = "Home ${pctOf(state.iconScale)} · Drawer ${pctOf(state.drawerIconScale)}",
+                subtitle = "Home ${pctOf(state.iconScale)} \u00B7 Drawer ${pctOf(state.drawerIconScale)}",
                 onClick = { state.settingsPage = "size" }
             ) { tint -> SGlyphIcon(SGlyph.APPS, tint, Modifier.size(20.dp)) }
             RowDivider()
             NavRow(
                 title = "Folder tiles",
                 subtitle = if (state.tilesOn) {
-                    "On · ${TileShapeLabels.getOrElse(state.tileShape) { "" }} · ${pctOf(state.tileScale)}"
+                    "On \u00B7 ${TileShapeLabels.getOrElse(state.tileShape) { "" }} \u00B7 ${pctOf(state.tileScale)}"
                 } else {
-                    "Off · glass tiles on home"
+                    "Off \u00B7 glass tiles on home"
                 },
                 onClick = { state.settingsPage = "tiles" }
             ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
+        }
+
+        GroupLabel("HOME SCREEN")
+        GroupCard {
+            NavRow(
+                title = "Home screen",
+                subtitle = "${HomeLabels.getOrElse(state.homeStyle) { "" }} \u00B7 ${ClockLabels.getOrElse(state.clockStyle) { "" }} clock",
+                onClick = { state.settingsPage = "home" }
+            ) { tint -> SGlyphIcon(SGlyph.HOME, tint, Modifier.size(20.dp)) }
             RowDivider()
             NavRow(
                 title = "Widgets",
@@ -189,22 +210,44 @@ private fun HubPage(state: LauncherState) {
             ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
             RowDivider()
             NavRow(
-                title = "Home screen",
-                subtitle = "${HomeLabels.getOrElse(state.homeStyle) { "" }} · ${ClockLabels.getOrElse(state.clockStyle) { "" }} clock",
-                onClick = { state.settingsPage = "home" }
-            ) { tint -> SGlyphIcon(SGlyph.HOME, tint, Modifier.size(20.dp)) }
+                title = "Gestures",
+                subtitle = if (ex.doubleTapReady) "Double-tap to lock is on" else "Double-tap to lock",
+                onClick = { state.settingsPage = "gestures" }
+            ) { tint -> GlyphIcon(Glyph.SETTINGS, tint, Modifier.size(20.dp)) }
         }
 
-        GroupLabel("APPS")
+        GroupLabel("APPS & SEARCH")
         GroupCard {
             NavRow(
                 title = "App list",
-                subtitle = "Focus mode · ${state.hiddenKeys.size} hidden · recently installed",
+                subtitle = "Wave scroller \u00B7 ${state.hiddenKeys.size} hidden \u00B7 recently installed",
                 onClick = { state.settingsPage = "apps" }
             ) { tint -> SGlyphIcon(SGlyph.APPS, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            NavRow(
+                title = "Search",
+                subtitle = searchSummary,
+                onClick = { state.settingsPage = "search" }
+            ) { tint -> GlyphIcon(Glyph.SEARCH, tint, Modifier.size(20.dp)) }
         }
 
-        GroupLabel("ALERTS & CARE")
+        GroupLabel("FOCUS & LIMITS")
+        GroupCard {
+            NavRow(
+                title = "Focus",
+                subtitle = focusSummary,
+                onClick = { state.settingsPage = "focus" }
+            ) { tint -> GlyphIcon(Glyph.FOCUS, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            NavRow(
+                title = "Usage limits",
+                subtitle = "Daily limit, per-app limits, this week",
+                trailing = LimitLabels[limitIndex],
+                onClick = { state.settingsPage = "usage" }
+            ) { tint -> SGlyphIcon(SGlyph.HOURGLASS, tint, Modifier.size(20.dp)) }
+        }
+
+        GroupLabel("ALERTS & MUSIC")
         GroupCard {
             NavRow(
                 title = "Notifications",
@@ -212,19 +255,21 @@ private fun HubPage(state: LauncherState) {
                 onClick = { state.settingsPage = "notifications" }
             ) { tint -> SGlyphIcon(SGlyph.BELL, tint, Modifier.size(20.dp)) }
             RowDivider()
-            NavRow(
-                title = "Usage breaker",
-                subtitle = "Daily limit before you open an app",
-                trailing = LimitLabels[limitIndex],
-                onClick = { state.settingsPage = "usage" }
-            ) { tint -> SGlyphIcon(SGlyph.HOURGLASS, tint, Modifier.size(20.dp)) }
-            RowDivider()
             ToggleRow(
                 title = "Plug and play",
                 subtitle = "Music apps on home when headphones connect",
                 checked = state.plugAndPlay,
                 onChange = { state.updatePlugAndPlay(it) }
             ) { tint -> SGlyphIcon(SGlyph.HEADPHONES, tint, Modifier.size(20.dp)) }
+        }
+
+        GroupLabel("DATA")
+        GroupCard {
+            NavRow(
+                title = "Backup & restore",
+                subtitle = "Save your whole setup to a file",
+                onClick = { state.settingsPage = "backup" }
+            ) { tint -> GlyphIcon(Glyph.RECENT, tint, Modifier.size(20.dp)) }
         }
     }
 }
@@ -344,21 +389,7 @@ private fun HomePage(state: LauncherState) {
 
 @Composable
 private fun AppsPage(state: LauncherState) {
-    PageScaffold(title = "App list", subtitle = "Focus, hidden and recent apps") {
-        GroupLabel("FOCUS")
-        GroupCard {
-            ToggleRow(
-                title = "Focus mode",
-                subtitle = "Only pinned and folder apps",
-                checked = state.focusMode,
-                onChange = { state.updateFocusMode(it) }
-            ) { tint -> GlyphIcon(Glyph.FOCUS, tint, Modifier.size(20.dp)) }
-        }
-        Footer(
-            "Drawer shows only your pinned apps and folder apps, and home hides notifications. " +
-                "You can also flip it from the Focus button in the drawer."
-        )
-
+    PageScaffold(title = "App list", subtitle = "Scroller, hidden and recent apps") {
         GroupLabel("A-Z WAVE SCROLLER")
         GroupCard {
             ToggleRow(
@@ -385,6 +416,9 @@ private fun AppsPage(state: LauncherState) {
             ) { tint -> GlyphIcon(Glyph.RECENT, tint, Modifier.size(20.dp)) }
         }
         Footer("Hidden apps and recently installed apps live here now.")
+
+        HiddenLockBlock(state)
+        ShortcutsBlock(state)
     }
 }
 
@@ -443,13 +477,14 @@ private fun UsagePage(state: LauncherState) {
     val context = LocalContext.current
     val limitIndex = LimitValues.indexOf(state.usageLimitMin).coerceAtLeast(0)
 
-    PageScaffold(title = "Usage breaker", subtitle = "A gentle pause before busy apps") {
+    PageScaffold(title = "Usage limits", subtitle = "A gentle pause before busy apps") {
         OptionBlock(
             "DAILY LIMIT",
             "Gentle reminder before you open an app you've already used a lot today."
         ) {
             Chips(LimitLabels, limitIndex, perRow = 5) { state.updateUsageLimit(LimitValues[it]) }
         }
+        UsageExtras(state)
         if (!state.usageAccess) {
             GroupLabel("ACCESS")
             GroupCard {

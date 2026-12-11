@@ -523,12 +523,20 @@ private fun HomeContent(
             }
             // Safety: swipe up band ho to khali jagah dabaye rakhne se switches khulte hain.
             .pointerInput(Unit) {
-                detectTapGestures(onLongPress = {
-                    if (!state.sw.on("up")) {
-                        state.settingsPage = "switches"
-                        state.settingsOpen = true
+                detectTapGestures(
+                    onDoubleTap = {
+                        // Khali jagah par double-tap = screen lock (Settings > Gestures).
+                        if (!state.clockMoveMode && !state.homeMoveMode && !state.widgets.moveMode) {
+                            state.extras.lockNow()
+                        }
+                    },
+                    onLongPress = {
+                        if (!state.sw.on("up")) {
+                            state.settingsPage = "switches"
+                            state.settingsOpen = true
+                        }
                     }
-                })
+                )
             }
             .statusBarsPadding()
             .navigationBarsPadding()
