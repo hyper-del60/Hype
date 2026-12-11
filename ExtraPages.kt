@@ -43,28 +43,73 @@ import java.util.Locale
 
 /** Search mein calculator / contact / web wali row (app row jaisa look). */
 @Composable
-fun QuickRow(title: String, subtitle: String?, onClick: () -> Unit) {
+fun QuickRow(
+    title: String,
+    subtitle: String?,
+    onClick: (() -> Unit)? = null,
+    actions: List<Pair<String, () -> Unit>> = emptyList()
+) {
+    Column(Modifier.fillMaxWidth()) {
+        if (onClick != null) {
+            Pressable(onClick = onClick, modifier = Modifier.fillMaxWidth()) { pressed ->
+                QuickText(title, subtitle, pressed)
+            }
+        } else {
+            QuickText(title, subtitle, false)
+        }
+        if (actions.isNotEmpty()) {
+            Row(
+                Modifier
+                    .padding(horizontal = ListPad)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                actions.forEach { (label, run) -> QuickPill(label, run) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickText(title: String, subtitle: String?, pressed: Boolean) {
     val theme = LocalTheme.current
-    Pressable(onClick = onClick, modifier = Modifier.fillMaxWidth()) { pressed ->
-        Column(
+    Column(
+        Modifier
+            .padding(horizontal = ListPad, vertical = 9.dp)
+            .alpha(if (pressed) 0.5f else 1f)
+    ) {
+        MistText(
+            text = title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = theme.text, fontSize = 22.sp, fontWeight = FontWeight.Light)
+        )
+        if (subtitle != null) {
+            MistText(
+                text = subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(color = theme.faint, fontSize = 13.sp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickPill(label: String, onClick: () -> Unit) {
+    val theme = LocalTheme.current
+    Pressable(onClick = onClick) { pressed ->
+        Box(
             Modifier
-                .padding(horizontal = ListPad, vertical = 9.dp)
+                .clip(RoundedCornerShape(50))
+                .background(theme.text.copy(alpha = 0.10f))
+                .padding(horizontal = 14.dp, vertical = 7.dp)
                 .alpha(if (pressed) 0.5f else 1f)
         ) {
             MistText(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = theme.text, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                text = label,
+                style = TextStyle(color = theme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             )
-            if (subtitle != null) {
-                MistText(
-                    text = subtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = theme.faint, fontSize = 13.sp)
-                )
-            }
         }
     }
 }
@@ -208,6 +253,38 @@ internal fun SearchPage(state: LauncherState) {
             ) { tint -> GlyphIcon(Glyph.MORE, tint, Modifier.size(20.dp)) }
         }
         Footer("Contacts are read only while you type, and never leave your phone.")
+
+        GroupLabel("SMART ROWS")
+        GroupCard {
+            ToggleRow(
+                title = "Numbers & links",
+                subtitle = "Type a number to call, SMS or WhatsApp it, or a site to open it",
+                checked = ex.searchPhone,
+                onChange = { ex.updateSearchPhone(it) }
+            ) { tint -> GlyphIcon(Glyph.STAR, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Unit converter",
+                subtitle = "Try 5 km to mi, 70 kg in lb or 30 c to f",
+                checked = ex.searchUnits,
+                onChange = { ex.updateSearchUnits(it) }
+            ) { tint -> GlyphIcon(Glyph.SEARCH, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Timer & alarm",
+                subtitle = "Try timer 10 or alarm 6:30 am",
+                checked = ex.searchTimer,
+                onChange = { ex.updateSearchTimer(it) }
+            ) { tint -> GlyphIcon(Glyph.RECENT, tint, Modifier.size(20.dp)) }
+            RowDivider()
+            ToggleRow(
+                title = "Phone settings",
+                subtitle = "Type wifi, battery or storage to jump straight there",
+                checked = ex.searchSettings,
+                onChange = { ex.updateSearchSettings(it) }
+            ) { tint -> GlyphIcon(Glyph.SETTINGS, tint, Modifier.size(20.dp)) }
+        }
+        Footer("Calculator, converter, timer and settings work fully offline.")
     }
 }
 

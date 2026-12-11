@@ -16,7 +16,9 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.net.Uri
 import android.os.Process
+import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -74,6 +76,38 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
 
     var shortcutsOn by mutableStateOf(prefs.getBoolean(K_SHORTCUTS, true))
         private set
+
+    var searchPhone by mutableStateOf(prefs.getBoolean(K_PHONE, true))
+        private set
+
+    var searchUnits by mutableStateOf(prefs.getBoolean(K_UNITS, true))
+        private set
+
+    var searchTimer by mutableStateOf(prefs.getBoolean(K_TIMER, true))
+        private set
+
+    var searchSettings by mutableStateOf(prefs.getBoolean(K_SYS, true))
+        private set
+
+    fun updateSearchPhone(v: Boolean) {
+        searchPhone = v
+        prefs.edit().putBoolean(K_PHONE, v).apply()
+    }
+
+    fun updateSearchUnits(v: Boolean) {
+        searchUnits = v
+        prefs.edit().putBoolean(K_UNITS, v).apply()
+    }
+
+    fun updateSearchTimer(v: Boolean) {
+        searchTimer = v
+        prefs.edit().putBoolean(K_TIMER, v).apply()
+    }
+
+    fun updateSearchSettings(v: Boolean) {
+        searchSettings = v
+        prefs.edit().putBoolean(K_SYS, v).apply()
+    }
 
     var contactsGranted by mutableStateOf(hasContactsPermission())
         private set
@@ -285,6 +319,10 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
         const val K_WEB = "x_search_web"
         const val K_CONTACTS = "x_search_contacts"
         const val K_SHORTCUTS = "x_shortcuts"
+        const val K_PHONE = "x_search_phone"
+        const val K_UNITS = "x_search_units"
+        const val K_TIMER = "x_search_timer"
+        const val K_SYS = "x_search_sys"
         const val K_LIMITS = "x_app_limits"
         const val K_SCHED_ON = "x_sched_on"
         const val K_SCHED_START = "x_sched_start"
@@ -471,6 +509,37 @@ object Quick {
         }
     }
 
+    fun sms(context: Context, number: String) {
+        try {
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (e: Exception) {
+            Toast.makeText(context, "No messaging app found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun whatsApp(context: Context, number: String) {
+        try {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + Phone.international(context, number)))
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (e: Exception) {
+            Toast.makeText(context, "Couldn't open WhatsApp", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openUrl(context: Context, text: String) {
+        try {
+            val url = if (text.startsWith("http", ignoreCase = true)) text else "https://$text"
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (e: Exception) {
+            Toast.makeText(context, "No browser found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun web(context: Context, query: String) {
         try {
             val i = Intent(
@@ -584,5 +653,323 @@ object Backup {
         }
         ed.commit()
         return n
+    }
+}
+
+// -------------------------------------------------------------------- smart search rows (numbers, links, units, timer, settings)
+
+data class SmartRow(
+    val key: String,
+    val title: String,
+    val subtitle: String?,
+    val primary: (() -> Unit)?,
+    val actions: List<Pair<String, () -> Unit>> = emptyList()
+)
+
+object SmartSearch {
+
+    private val phoneRe = Regex("^\\+?[0-9][0-9 \\-()]{4,}$")
+    private val urlRe = Regex("^(https?://)?([a-z0-9-]+\\.)+[a-z]{2,}(/\\S*)?$", RegexOption.IGNORE_CASE)
+
+    fun rows(context: Context, raw: String, ex: ExtraSettings): List<SmartRow> {
+        val q = raw.trim()
+        if (q.length < 2) return emptyList()
+        val out = ArrayList<SmartRow>()
+
+        if (ex.searchPhone) {
+            val digits = q.count { it.isDigit() }
+            if (digits in 6..15 && phoneRe.matches(q)) {
+                out.add(
+                    SmartRow(
+                        "x-phone", "Call $q", "Phone number",
+                        { Quick.dial(context, q) },
+                        listOf(
+                            "SMS" to { Quick.sms(context, q) },
+                            "WhatsApp" to { Quick.whatsApp(context, q) }
+                        )
+                    )
+                )
+            } else if (!q.contains(' ') && urlRe.matches(q)) {
+                out.add(SmartRow("x-url", "Open $q", "Website", { Quick.openUrl(context, q) }))
+            }
+        }
+
+        if (ex.searchTimer) {
+            val r = QuickClock.parse(q)
+            if (r != null) {
+                out.add(SmartRow("x-clock", r.title, r.subtitle, { r.action(context) }))
+            }
+        }
+
+        if (ex.searchUnits) {
+            val r = QuickUnits.convert(q)
+            if (r != null) {
+                out.add(SmartRow("x-unit", r.first, r.second, { Quick.copy(context, r.third) }))
+            }
+        }
+
+        if (ex.searchSettings) {
+            for (e in SysSettings.match(q)) {
+                out.add(SmartRow("x-set-" + e.label, e.label, "Phone setting", { SysSettings.open(context, e) }))
+            }
+        }
+        return out
+    }
+}
+
+/** Number ko WhatsApp/SMS ke liye international form mein badalna (SIM ke desh ka code lagakar). */
+object Phone {
+
+    private val codes = mapOf(
+        "IN" to "91", "US" to "1", "CA" to "1", "GB" to "44", "PK" to "92", "BD" to "880",
+        "NP" to "977", "LK" to "94", "AE" to "971", "SA" to "966", "AU" to "61", "DE" to "49",
+        "FR" to "33", "ID" to "62", "PH" to "63", "NG" to "234", "ZA" to "27"
+    )
+
+    private fun defaultCode(context: Context): String {
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        var iso = tm?.simCountryIso.orEmpty()
+        if (iso.isBlank()) iso = tm?.networkCountryIso.orEmpty()
+        if (iso.isBlank()) iso = Locale.getDefault().country
+        return codes[iso.uppercase(Locale.ROOT)] ?: ""
+    }
+
+    fun international(context: Context, raw: String): String {
+        val t = raw.trim()
+        val digits = t.filter { it.isDigit() }
+        if (t.startsWith("+")) return digits
+        val stripped = digits.trimStart('0')
+        if (t.startsWith("00")) return stripped
+        val cc = defaultCode(context)
+        return if (cc.isNotEmpty() && stripped.length <= 10) cc + stripped else stripped
+    }
+}
+
+/** "5 km to mi", "70 kg in lb", "30 c to f" - sab offline. */
+object QuickUnits {
+
+    private class U(val cat: String, val factor: Double, val label: String)
+
+    private val table: Map<String, U> = HashMap<String, U>().also { m ->
+        fun add(cat: String, factor: Double, label: String, vararg names: String) {
+            val u = U(cat, factor, label)
+            for (n in names) m[n] = u
+        }
+        add("len", 0.001, "mm", "mm", "millimeter", "millimeters", "millimetre", "millimetres")
+        add("len", 0.01, "cm", "cm", "centimeter", "centimeters", "centimetre", "centimetres")
+        add("len", 1.0, "m", "m", "meter", "meters", "metre", "metres")
+        add("len", 1000.0, "km", "km", "kms", "kilometer", "kilometers", "kilometre", "kilometres")
+        add("len", 0.0254, "in", "in", "inch", "inches")
+        add("len", 0.3048, "ft", "ft", "foot", "feet")
+        add("len", 0.9144, "yd", "yd", "yard", "yards")
+        add("len", 1609.344, "mi", "mi", "mile", "miles")
+        add("mass", 0.000001, "mg", "mg")
+        add("mass", 0.001, "g", "g", "gm", "gram", "grams")
+        add("mass", 1.0, "kg", "kg", "kgs", "kilo", "kilos", "kilogram", "kilograms")
+        add("mass", 100.0, "quintal", "quintal", "quintals")
+        add("mass", 1000.0, "t", "t", "ton", "tons", "tonne", "tonnes")
+        add("mass", 0.45359237, "lb", "lb", "lbs", "pound", "pounds")
+        add("mass", 0.028349523125, "oz", "oz", "ounce", "ounces")
+        add("vol", 0.001, "ml", "ml", "milliliter", "milliliters", "millilitre", "millilitres")
+        add("vol", 1.0, "l", "l", "lt", "liter", "liters", "litre", "litres")
+        add("vol", 3.785411784, "gal", "gal", "gallon", "gallons")
+        add("spd", 1.0 / 3.6, "km/h", "kmh", "kph", "km/h", "kmph")
+        add("spd", 0.44704, "mph", "mph")
+        add("spd", 1.0, "m/s", "m/s", "mps")
+        add("time", 1.0, "sec", "s", "sec", "secs", "second", "seconds")
+        add("time", 60.0, "min", "min", "mins", "minute", "minutes")
+        add("time", 3600.0, "hr", "h", "hr", "hrs", "hour", "hours")
+        add("time", 86400.0, "day", "d", "day", "days")
+        add("temp", 1.0, "\u00B0C", "c", "\u00B0c", "celsius")
+        add("temp", 1.0, "\u00B0F", "f", "\u00B0f", "fahrenheit")
+        add("temp", 1.0, "K", "k", "kelvin")
+    }
+
+    private val re = Regex(
+        "^(-?[0-9][0-9,]*(?:\\.[0-9]+)?)\\s*([a-zA-Z\u00B0/]+)\\s+(?:to|in|into|=|->)\\s+([a-zA-Z\u00B0/]+)$"
+    )
+
+    /** (title, subtitle, copy text) ya null. */
+    fun convert(raw: String): Triple<String, String, String>? {
+        val m = re.find(raw.trim()) ?: return null
+        val value = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        val from = table[m.groupValues[2].lowercase(Locale.ROOT)] ?: return null
+        val to = table[m.groupValues[3].lowercase(Locale.ROOT)] ?: return null
+        if (from.cat != to.cat) return null
+        val result = if (from.cat == "temp") {
+            val c = when (from.label) {
+                "\u00B0F" -> (value - 32.0) * 5.0 / 9.0
+                "K" -> value - 273.15
+                else -> value
+            }
+            when (to.label) {
+                "\u00B0F" -> c * 9.0 / 5.0 + 32.0
+                "K" -> c + 273.15
+                else -> c
+            }
+        } else {
+            value * from.factor / to.factor
+        }
+        if (result.isNaN() || result.isInfinite()) return null
+        val shown = num(result) + " " + to.label
+        return Triple("= $shown", num(value) + " " + from.label + " \u2192 " + to.label + " \u00B7 tap to copy", shown)
+    }
+
+    private fun num(v: Double): String {
+        var s = String.format(Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
+        if (s == "-0") s = "0"
+        return s
+    }
+}
+
+/** "timer 10", "timer 1h 30m", "alarm 6:30 am" - phone ke Clock app mein set hota hai. */
+object QuickClock {
+
+    class ClockResult(val title: String, val subtitle: String, val action: (Context) -> Unit)
+
+    private val head = Regex("^(timer|alarm)\\s+(.+)$", RegexOption.IGNORE_CASE)
+    private val part = Regex("(\\d+(?:\\.\\d+)?)\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)?", RegexOption.IGNORE_CASE)
+    private val clock = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?$", RegexOption.IGNORE_CASE)
+
+    fun parse(raw: String): ClockResult? {
+        val m = head.find(raw.trim()) ?: return null
+        val rest = m.groupValues[2].trim()
+        return if (m.groupValues[1].lowercase(Locale.ROOT) == "timer") timer(rest) else alarm(rest)
+    }
+
+    private fun timer(rest: String): ClockResult? {
+        if (part.replace(rest, "").isNotBlank()) return null
+        var total = 0.0
+        var found = false
+        for (p in part.findAll(rest)) {
+            val n = p.groupValues[1].toDoubleOrNull() ?: return null
+            val unit = p.groupValues[2].lowercase(Locale.ROOT)
+            total += when {
+                unit.startsWith("h") -> n * 3600.0
+                unit.startsWith("s") -> n
+                else -> n * 60.0
+            }
+            found = true
+        }
+        val secs = total.toInt()
+        if (!found || secs < 1 || secs > 86_400) return null
+        val label = durationLabel(secs)
+        return ClockResult("Set timer for $label", "Starts in your Clock app") { context ->
+            val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Mist timer")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            fire(context, i, "Timer set for $label")
+        }
+    }
+
+    private fun alarm(rest: String): ClockResult? {
+        val m = clock.find(rest) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].ifEmpty { "0" }.toInt()
+        val ap = m.groupValues[3].lowercase(Locale.ROOT)
+        if (min !in 0..59) return null
+        val hour24: Int = when {
+            ap.isNotEmpty() -> {
+                if (h !in 1..12) return null
+                (h % 12) + (if (ap == "pm") 12 else 0)
+            }
+            h in 13..23 || h == 0 -> h
+            h in 1..12 -> {
+                // am/pm nahi likha: jo samay pehle aaye wahi.
+                val c = Calendar.getInstance()
+                val now = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+                val am = h % 12
+                val pm = am + 12
+                val dAm = ((am * 60 + min) - now + 1440) % 1440
+                val dPm = ((pm * 60 + min) - now + 1440) % 1440
+                if (dAm <= dPm) am else pm
+            }
+            else -> return null
+        }
+        val label = fmtTime(hour24 * 60 + min)
+        return ClockResult("Set alarm for $label", "Rings in your Clock app") { context ->
+            val i = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour24)
+                .putExtra(AlarmClock.EXTRA_MINUTES, min)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Mist alarm")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            fire(context, i, "Alarm set for $label")
+        }
+    }
+
+    private fun durationLabel(sec: Int): String {
+        val h = sec / 3600
+        val m = (sec % 3600) / 60
+        val s = sec % 60
+        return listOfNotNull(
+            if (h > 0) "$h h" else null,
+            if (m > 0) "$m min" else null,
+            if (s > 0) "$s s" else null
+        ).joinToString(" ")
+    }
+
+    private fun fire(context: Context, intent: Intent, done: String) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Couldn't set it. Try the Clock app.", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** "wifi", "battery", "storage" likho aur seedha phone ki wahi setting khul jaaye. */
+object SysSettings {
+
+    class Entry(val label: String, val action: String, val keys: List<String>)
+
+    private val entries = listOf(
+        Entry("Wi-Fi settings", "android.settings.WIFI_SETTINGS", listOf("wifi", "wi-fi", "wlan", "internet")),
+        Entry("Bluetooth settings", "android.settings.BLUETOOTH_SETTINGS", listOf("bluetooth")),
+        Entry("Airplane mode", "android.settings.AIRPLANE_MODE_SETTINGS", listOf("airplane", "aeroplane", "flight")),
+        Entry("Mobile data usage", "android.settings.DATA_USAGE_SETTINGS", listOf("mobile data", "data usage", "data")),
+        Entry("Display & brightness", "android.settings.DISPLAY_SETTINGS", listOf("display", "brightness", "screen", "dark mode", "font size")),
+        Entry("Sound & volume", "android.settings.SOUND_SETTINGS", listOf("sound", "volume", "ringtone", "vibration")),
+        Entry("Battery saver", "android.settings.BATTERY_SAVER_SETTINGS", listOf("battery", "power saving", "saver")),
+        Entry("Storage", "android.settings.INTERNAL_STORAGE_SETTINGS", listOf("storage", "space", "memory")),
+        Entry("Location", "android.settings.LOCATION_SOURCE_SETTINGS", listOf("location", "gps")),
+        Entry("Date & time", "android.settings.DATE_SETTINGS", listOf("date", "time", "timezone")),
+        Entry("Language", "android.settings.LOCALE_SETTINGS", listOf("language", "locale")),
+        Entry("Accessibility", "android.settings.ACCESSIBILITY_SETTINGS", listOf("accessibility", "talkback")),
+        Entry("Apps", "android.settings.MANAGE_APPLICATIONS_SETTINGS", listOf("app manager", "permissions")),
+        Entry("Default apps", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS", listOf("default apps", "default launcher", "home app")),
+        Entry("NFC", "android.settings.NFC_SETTINGS", listOf("nfc")),
+        Entry("Security & lock screen", "android.settings.SECURITY_SETTINGS", listOf("security", "lock screen", "fingerprint", "password")),
+        Entry("Privacy", "android.settings.PRIVACY_SETTINGS", listOf("privacy")),
+        Entry("Cast", "android.settings.CAST_SETTINGS", listOf("cast", "screen mirroring")),
+        Entry("Developer options", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", listOf("developer", "usb debugging")),
+        Entry("About phone", "android.settings.DEVICE_INFO_SETTINGS", listOf("about phone", "phone info", "android version")),
+        Entry("Phone settings", "android.settings.SETTINGS", listOf("settings"))
+    )
+
+    fun match(raw: String): List<Entry> {
+        val q = raw.trim().lowercase(Locale.ROOT)
+        if (q.length < 3) return emptyList()
+        return entries.filter { e ->
+            e.keys.any { k -> k.startsWith(q) || (q.length >= 4 && k.contains(q)) }
+        }.take(3)
+    }
+
+    fun open(context: Context, e: Entry) {
+        try {
+            val i = Intent(e.action)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (ex: Exception) {
+            try {
+                val i = Intent("android.settings.SETTINGS")
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(i)
+            } catch (ex2: Exception) {
+                Toast.makeText(context, "Couldn't open that setting", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 }

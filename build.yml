@@ -1,0 +1,253 @@
+# Mist Launcher APK builder.
+# NAYA TAREEKA (v1.11): ab p1..p14 wali lambi files nahi hain.
+#   - Repo ke root mein seedhi .kt files hoti hain (HomeScreen.kt, LauncherState.kt ...) aur ek chhoti base.txt.
+#   - Update mein sirf wahi .kt files "Add file > Upload files" se upload karo jo badli hain (ek hi commit mein sab).
+#   - Commit hote hi APK apne aap banta hai. Har build ka versionCode khud badhta hai, isliye update seedha install hota hai.
+#   - base.txt (gradle, manifest, res) kabhi-kabhi hi badalta hai.
+# v1.13: search mein phone number/link rows, unit converter, timer/alarm, phone settings shortcuts. base.txt badla (SET_ALARM permission).
+# v1.12: shortcuts, smart search, per-app limits + weekly report, focus schedule, hidden apps lock, backup/restore, double-tap lock, naya Settings layout.
+#   Naye: Extras.kt, ExtraPages.kt. base.txt badla (manifest + gradle). Ye sab ek hi commit mein upload karo.
+# v1.11: 2 naye fonts (Instrument Serif, Fraunces) + Home/Drawer alag size + Folder tiles.
+# Update seedha install ho iske liye GitHub Secret MIST_KEYSTORE_B64 set hona chahiye (neeche "Signing key" step).
+# Secret na ho ya uski key badal jaye to build ROK diya jata hai (galat key wala APK release nahi hota).
+# APK "Releases" mein seedha .apk milti hai (zip nahi).
+# Summary mein do fingerprint dikhte hain: "Signing" (secret wali key) aur "APK signed with" (APK ki asli key). Dono same hone chahiye.
+# Purani p1.txt ... p14.txt aur u1a/u1b ab zaroori nahi: delete kar sakte ho.
+
+
+name: Build Mist Launcher APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ '*.kt', 'base.txt', '.github/workflows/build.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble project (base.txt + .kt files)
+        run: |
+          # base.txt: gradle, manifest aur res files. Kotlin files root se seedhe sahi folder mein jaati hain.
+          if [ ! -f base.txt ]; then
+            echo "::error::base.txt nahi mila. Is file ko repo ke root mein upload karo."
+            exit 1
+          fi
+          if ! tr -d '[:space:]' < base.txt | base64 -d | tar xJ; then
+            echo "::error::base.txt padhi nahi ja saki (adhoori ya kharab file). Dobara upload karo."
+            exit 1
+          fi
+          D=app/src/main/java/com/mist/launcher
+          mkdir -p "$D"
+          missing=0
+          while read -r f; do
+            [ -n "$f" ] || continue
+            if [ ! -f "$f" ]; then
+              echo "::error::$f repo ke root mein nahi mila. Isse upload karo."
+              missing=1
+            fi
+          done <<'LIST'
+          ActionSheet.kt
+          Actions.kt
+          AlphabetScroller.kt
+          ClockStyles.kt
+          ExtraPages.kt
+          Extras.kt
+          DrawerScreen.kt
+          FoldersScreen.kt
+          Fonts.kt
+          Glyphs.kt
+          HomeScreen.kt
+          HomeTiles.kt
+          IconData.kt
+          IconPacks.kt
+          IconStyle.kt
+          IconStyler.kt
+          LauncherRoot.kt
+          LauncherState.kt
+          MainActivity.kt
+          Notifications.kt
+          SearchScreen.kt
+          SettingsGlyphs.kt
+          SettingsScreen.kt
+          Theme.kt
+          Ui.kt
+          Usage.kt
+          LIST
+          [ "$missing" = 0 ] || exit 1
+          cp ./*.kt "$D/"
+          # versionCode = abhi tak ke minute (time se): repo / run number reset ho tab bhi hamesha purane app se bada, taaki update seedha install ho.
+          VC=$(( $(date +%s) / 60 ))
+          sed -i "s/versionCode = [0-9]*/versionCode = $VC/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.13.$GITHUB_RUN_NUMBER\"/" app/build.gradle.kts
+          grep -n "versionCode\|versionName" app/build.gradle.kts
+          echo "### Project: $(ls "$D"/*.kt | wc -l) Kotlin files, versionCode $VC" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download fonts
+        run: |
+          # Fonts APK ke assets/fonts/ mein jaate hain. Koi font download na ho to
+          # sirf warning aati hai, build chalta rehta hai aur us font ki jagah system font dikhta hai.
+          set +e
+          F=app/src/main/assets/fonts
+          mkdir -p "$F"
+          get() {
+            if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o "$F/$2" "$1"; then
+              echo "::warning::Font download nahi hua: $2"
+              rm -f "$F/$2"
+            fi
+          }
+          for w in Light Regular Medium Bold; do
+            get "https://raw.githubusercontent.com/floriankarsten/space-grotesk/master/fonts/ttf/static/SpaceGrotesk-$w.ttf" "SpaceGrotesk-$w.ttf"
+            get "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/fonts/ttf/JetBrainsMono-$w.ttf" "JetBrainsMono-$w.ttf"
+            get "https://raw.githubusercontent.com/tokotype/PlusJakartaSans/master/fonts/ttf/PlusJakartaSans-$w.ttf" "PlusJakartaSans-$w.ttf"
+          done
+          # Instrument Serif: sirf Regular hai. Light/Medium/Bold naam se bhi wahi file, taaki bold nakli (smudgy) na bane.
+          get "https://raw.githubusercontent.com/Instrument/instrument-serif/main/fonts/ttf/InstrumentSerif-Regular.ttf" "InstrumentSerif-Regular.ttf"
+          if [ -f "$F/InstrumentSerif-Regular.ttf" ]; then
+            for w in Light Medium Bold; do cp "$F/InstrumentSerif-Regular.ttf" "$F/InstrumentSerif-$w.ttf"; done
+          fi
+          # Fraunces: Google Fonts mein sirf variable font hai (default Black hota hai), isliye fonttools se
+          # 4 static weights banate hain (opsz 36, SOFT 0, WONK 0). Na bane to variable font hi copy hota hai.
+          if curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o fraunces-var.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf"; then
+            pip install -q fonttools >/dev/null 2>&1
+            for pair in Light:300 Regular:400 Medium:500 Bold:700; do
+              n="${pair%%:*}"; wt="${pair##*:}"
+              if fonttools varLib.instancer fraunces-var.ttf wght=$wt opsz=36 SOFT=0 WONK=0 -o "$F/Fraunces-$n.ttf" -q >/dev/null 2>&1; then
+                :
+              else
+                cp fraunces-var.ttf "$F/Fraunces-$n.ttf"
+                echo "::warning::Fraunces $n static nahi bana, variable font use hoga"
+              fi
+            done
+          else
+            echo "::warning::Fraunces font download nahi hua"
+          fi
+          # Inter aur Inter Display (SF Pro jaisa look) rsms/inter release se.
+          if curl -fsSL --retry 3 --retry-delay 2 --max-time 300 -o inter.zip https://github.com/rsms/inter/releases/download/v4.0/Inter-4.0.zip; then
+            for w in Light Regular Medium Bold; do
+              unzip -q -o -j inter.zip "extras/ttf/Inter-$w.ttf" "extras/ttf/InterDisplay-$w.ttf" -d "$F"
+            done
+          else
+            echo "::warning::Inter fonts download nahi hue"
+          fi
+          ls -la "$F"
+          echo "### Fonts: $(ls "$F" | wc -l) files" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Signing key (optional, GitHub Secret)
+        env:
+          MIST_KEYSTORE_B64: ${{ secrets.MIST_KEYSTORE_B64 }}
+        run: |
+          # Secret MIST_KEYSTORE_B64 ho to har build usi key se sign hota hai, taaki naya APK purane ke upar seedha install ho.
+          # Na ho to pehle jaisa (naya debug key) chalta rehta hai.
+          if [ -n "$MIST_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android "$GITHUB_WORKSPACE/.android-user"
+            printf '%s' "$MIST_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+            cp ~/.android/debug.keystore "$GITHUB_WORKSPACE/.android-user/debug.keystore"
+            # Gradle ko bhi seedha yahi folder batate hain, taaki woh pakka isi key ko use kare.
+            echo "ANDROID_USER_HOME=$GITHUB_WORKSPACE/.android-user" >> "$GITHUB_ENV"
+            if keytool -list -v -keystore ~/.android/debug.keystore -storepass android > key-info.txt 2>&1; then
+              fp=$(grep -m1 'SHA256:' key-info.txt | sed 's/^[[:space:]]*//')
+              echo "Signing fingerprint: $fp"
+              echo "### Signing (secret wali key)" >> "$GITHUB_STEP_SUMMARY"
+              echo "$fp" >> "$GITHUB_STEP_SUMMARY"
+              # Baad mein APK ki asli signature isi se milayenge.
+              echo "EXPECTED_FP=$(echo "$fp" | sed 's/^SHA256:[[:space:]]*//' | tr -d ': ' | tr 'A-F' 'a-f')" >> "$GITHUB_ENV"
+              # Ye wahi key honi chahiye jo phone par installed APK mein hai. Jaan-bujh kar key badalni ho to PINNED_FP naya karo.
+              PINNED_FP="d0b57f6e2fc226bea355572fe023cc3946d40935105e5429e7da992edf9b979d"
+              NOW_FP=$(echo "$fp" | sed 's/^SHA256:[[:space:]]*//' | tr -d ': ' | tr 'A-F' 'a-f')
+              if [ "$NOW_FP" != "$PINNED_FP" ]; then
+                echo "::error::Secret MIST_KEYSTORE_B64 ki key badal gayi hai (ab: $fp). Isi wajah se update install nahi hota. Pehli wali keystore dobara secret mein daalo."
+                echo "### Build roka gaya: secret ki key badal gayi hai ($fp)" >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            else
+              echo "::error::MIST_KEYSTORE_B64 padhi nahi ja saki (galat ya adhoori paste). Secret dobara banao."
+              exit 1
+            fi
+            rm -f key-info.txt
+          else
+            echo "::error::Secret MIST_KEYSTORE_B64 nahi mila, isliye build roka gaya (bina secret ke har build ki key alag hoti hai aur update install nahi hota). Check karo: repo > Settings > Secrets and variables > Actions > tab 'Secrets' (Variables nahi) > 'Repository secrets' mein naam bilkul MIST_KEYSTORE_B64 ho."
+            echo "### Build roka gaya: secret MIST_KEYSTORE_B64 nahi mila" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: |
+          set +e
+          gradle :app:assembleDebug --no-daemon --console=plain > build.log 2>&1
+          code=$?
+          if [ "$code" != 0 ]; then
+            grep -E '^e: ' build.log | sed -E 's#file:///[^ ]*/work/[^/]*/[^/]*/##' > errors.txt
+            {
+              echo "### Build errors"
+              echo '```'
+              head -40 errors.txt
+              grep -A4 '[*] What went wrong' build.log | head -8
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            head -10 errors.txt | while IFS= read -r line; do echo "::error::$line"; done
+            if [ ! -s errors.txt ]; then
+              grep -A4 '[*] What went wrong' build.log | head -6 | while IFS= read -r line; do echo "::error::$line"; done
+            fi
+          fi
+          exit $code
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk MistLauncher.apk
+
+      - name: Verify APK signature
+        run: |
+          # APK ki ASLI signing key padhta hai aur Summary mein dikhata hai.
+          # Agar secret set hai aur APK kisi aur key se bana, to build yahin fail ho jaata hai (galat APK release nahi hota).
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::warning::apksigner nahi mila, signature verify nahi hua."
+            exit 0
+          fi
+          if ! out=$("$APKSIGNER" verify --print-certs MistLauncher.apk 2>&1); then
+            echo "::error::APK ka signature verify fail hua: $out"
+            exit 1
+          fi
+          fp=$(echo "$out" | grep -m1 -i 'certificate SHA-256 digest' | sed 's/.*: *//' | tr -d ' :' | tr 'A-F' 'a-f')
+          pretty=$(echo "$fp" | fold -w 2 | paste -sd: - | tr 'a-f' 'A-F')
+          echo "APK signed with: $pretty"
+          echo "### APK signed with" >> "$GITHUB_STEP_SUMMARY"
+          echo "$pretty" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$EXPECTED_FP" ]; then
+            if [ "$fp" = "$EXPECTED_FP" ]; then
+              echo "Secret wali key se sign hua: OK" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::APK secret wali key se sign nahi hua. APK: $pretty"
+              echo "APK secret wali key se sign NAHI hua (build roka gaya)." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          fi
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.11-${{ github.run_number }}
+          name: Mist Launcher v1.11 (build ${{ github.run_number }})
+          files: MistLauncher.apk
+
+
+
+
+
+
+
+          

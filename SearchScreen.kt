@@ -95,6 +95,12 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
         }
     }
 
+    val smart: List<SmartRow> = remember(
+        query, extras.searchPhone, extras.searchUnits, extras.searchTimer, extras.searchSettings
+    ) {
+        SmartSearch.rows(context, query, extras)
+    }
+
     DisposableEffect(Unit) {
         onDispose { keyboard?.hide() }
     }
@@ -177,11 +183,23 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     }
                 }
+                items(smart, key = { it.key }) { row ->
+                    QuickRow(
+                        title = row.title,
+                        subtitle = row.subtitle,
+                        onClick = row.primary,
+                        actions = row.actions
+                    )
+                }
                 items(contacts, key = { "x-contact-" + it.name + it.number }) { hit ->
                     QuickRow(
                         title = hit.name,
                         subtitle = hit.number,
-                        onClick = { Quick.dial(context, hit.number) }
+                        onClick = { Quick.dial(context, hit.number) },
+                        actions = listOf(
+                            "SMS" to { Quick.sms(context, hit.number) },
+                            "WhatsApp" to { Quick.whatsApp(context, hit.number) }
+                        )
                     )
                 }
                 items(results, key = { it.key }) { app ->
@@ -202,7 +220,7 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     }
                 }
-                if (results.isEmpty() && mathResult == null && contacts.isEmpty()) {
+                if (results.isEmpty() && mathResult == null && contacts.isEmpty() && smart.isEmpty()) {
                     item {
                         MistText(
                             text = if (query.isEmpty()) "Nothing here yet" else "No apps found",
