@@ -99,13 +99,13 @@ internal fun FocusPage(state: LauncherState) {
                     "Pick daily hours for Focus"
                 },
                 checked = ex.schedOn,
-                onChange = { ex.setSchedOn(it) }
+                onChange = { ex.updateSchedOn(it) }
             ) { tint -> GlyphIcon(Glyph.RECENT, tint, Modifier.size(20.dp)) }
             if (ex.schedOn) {
                 RowDivider()
-                TimeStepper("Starts", ex.schedStart) { ex.setSchedStart(it) }
+                TimeStepper("Starts", ex.schedStart) { ex.updateSchedStart(it) }
                 RowDivider()
-                TimeStepper("Ends", ex.schedEnd) { ex.setSchedEnd(it) }
+                TimeStepper("Ends", ex.schedEnd) { ex.updateSchedEnd(it) }
             }
         }
         Footer(
@@ -169,7 +169,7 @@ internal fun SearchPage(state: LauncherState) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         ex.refresh()
         if (granted) {
-            ex.setSearchContacts(true)
+            ex.updateSearchContacts(true)
         } else {
             Toast.makeText(context, "Contacts permission was not given", Toast.LENGTH_SHORT).show()
         }
@@ -182,7 +182,7 @@ internal fun SearchPage(state: LauncherState) {
                 title = "Calculator",
                 subtitle = "Type 12*45 or (3+4)x5 to see the answer",
                 checked = ex.searchMath,
-                onChange = { ex.setSearchMath(it) }
+                onChange = { ex.updateSearchMath(it) }
             ) { tint -> GlyphIcon(Glyph.SEARCH, tint, Modifier.size(20.dp)) }
             RowDivider()
             ToggleRow(
@@ -191,9 +191,9 @@ internal fun SearchPage(state: LauncherState) {
                 checked = ex.searchContacts && ex.contactsGranted,
                 onChange = { on ->
                     if (!on) {
-                        ex.setSearchContacts(false)
+                        ex.updateSearchContacts(false)
                     } else if (ex.contactsGranted) {
-                        ex.setSearchContacts(true)
+                        ex.updateSearchContacts(true)
                     } else {
                         permission.launch(Manifest.permission.READ_CONTACTS)
                     }
@@ -204,7 +204,7 @@ internal fun SearchPage(state: LauncherState) {
                 title = "Search the web",
                 subtitle = "Adds a row that opens your browser",
                 checked = ex.searchWeb,
-                onChange = { ex.setSearchWeb(it) }
+                onChange = { ex.updateSearchWeb(it) }
             ) { tint -> GlyphIcon(Glyph.MORE, tint, Modifier.size(20.dp)) }
         }
         Footer("Contacts are read only while you type, and never leave your phone.")
@@ -328,7 +328,7 @@ internal fun HiddenLockBlock(state: LauncherState) {
                     ).show()
                 } else {
                     state.withAuth(if (want) "Turn on hidden apps lock" else "Turn off hidden apps lock") {
-                        ex.setHiddenLock(want)
+                        ex.updateHiddenLock(want)
                     }
                 }
             }
@@ -346,7 +346,7 @@ internal fun ShortcutsBlock(state: LauncherState) {
             title = "App shortcuts",
             subtitle = "Show an app's own shortcuts, like New chat",
             checked = ex.shortcutsOn,
-            onChange = { ex.setShortcutsOn(it) }
+            onChange = { ex.updateShortcutsOn(it) }
         ) { tint -> GlyphIcon(Glyph.DOTS, tint, Modifier.size(20.dp)) }
     }
     Footer("Mist has to be your default home app for Android to share these shortcuts.")

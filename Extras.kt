@@ -82,22 +82,22 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun setSearchMath(v: Boolean) {
+    fun updateSearchMath(v: Boolean) {
         searchMath = v
         prefs.edit().putBoolean(K_MATH, v).apply()
     }
 
-    fun setSearchWeb(v: Boolean) {
+    fun updateSearchWeb(v: Boolean) {
         searchWeb = v
         prefs.edit().putBoolean(K_WEB, v).apply()
     }
 
-    fun setSearchContacts(v: Boolean) {
+    fun updateSearchContacts(v: Boolean) {
         searchContacts = v
         prefs.edit().putBoolean(K_CONTACTS, v).apply()
     }
 
-    fun setShortcutsOn(v: Boolean) {
+    fun updateShortcutsOn(v: Boolean) {
         shortcutsOn = v
         prefs.edit().putBoolean(K_SHORTCUTS, v).apply()
     }
@@ -190,19 +190,19 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
         return c.get(Calendar.YEAR) * 1000 + c.get(Calendar.DAY_OF_YEAR)
     }
 
-    fun setSchedOn(v: Boolean) {
+    fun updateSchedOn(v: Boolean) {
         schedOn = v
         prefs.edit().putBoolean(K_SCHED_ON, v).apply()
         if (v) clearPause()
     }
 
-    fun setSchedStart(min: Int) {
+    fun updateSchedStart(min: Int) {
         schedStart = min
         prefs.edit().putInt(K_SCHED_START, min).apply()
         clearPause()
     }
 
-    fun setSchedEnd(min: Int) {
+    fun updateSchedEnd(min: Int) {
         schedEnd = min
         prefs.edit().putInt(K_SCHED_END, min).apply()
         clearPause()
@@ -225,7 +225,7 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
     var hiddenLock by mutableStateOf(prefs.getBoolean(K_HLOCK, false))
         private set
 
-    fun setHiddenLock(v: Boolean) {
+    fun updateHiddenLock(v: Boolean) {
         hiddenLock = v
         prefs.edit().putBoolean(K_HLOCK, v).apply()
     }
@@ -277,7 +277,7 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
     fun refresh() {
         adminActive = isAdmin()
         contactsGranted = hasContactsPermission()
-        if (!contactsGranted && searchContacts) setSearchContacts(false)
+        if (!contactsGranted && searchContacts) updateSearchContacts(false)
     }
 
     private companion object {
