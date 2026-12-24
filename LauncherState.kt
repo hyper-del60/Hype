@@ -38,6 +38,10 @@ class LauncherState(context: Context) {
     /** Naye features ki settings: shortcuts, search extras, per-app limit, focus schedule, locks (Extras.kt). */
     val extras = ExtraSettings(appContext, prefs)
 
+    init {
+        Zen.init(appContext)
+    }
+
     /** MainActivity set karti hai: fingerprint / screen-lock poochne ka kaam (title, sahi hone par kya karna hai). */
     var authHandler: ((String, () -> Unit) -> Unit)? = null
 
@@ -88,7 +92,7 @@ class LauncherState(context: Context) {
 
     /** Focus tab on hai jab haath se on ho ya schedule ki window chal rahi ho (Settings > Focus). */
     val focusMode: Boolean
-        get() = focusManual || extras.scheduleActive
+        get() = focusManual || extras.scheduleActive || Zen.active
 
     var dimLevel by mutableIntStateOf(prefs.getInt(KEY_DIM, 0).coerceIn(0, 2))
         private set
@@ -445,6 +449,7 @@ class LauncherState(context: Context) {
     fun openApp(app: AppEntry) {
         breakerApp = null
         extras.recordLaunch(app.key)
+        Zen.pushRecent(app.key)
         Actions.launch(appContext, app)
         closeAll()
     }

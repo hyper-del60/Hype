@@ -1,5 +1,10 @@
 package com.mist.launcher
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +54,8 @@ fun HomeTiles(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     val tiles = state.tileFolders()
     if (tiles.isEmpty()) return
 
+    var openId by remember { mutableStateOf<String?>(null) }
+
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -59,7 +66,16 @@ fun HomeTiles(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                 state = state,
                 title = folder.name,
                 apps = apps,
-                onTitleClick = { state.openFolders() },
+                // Compact folders: title dabao = wahin khulta / band hota hai. Lamba dabao = poora folders screen.
+                onTitleClick = {
+                    if (Zen.compactFolders) {
+                        openId = if (openId == folder.id) null else folder.id
+                    } else {
+                        state.openFolders()
+                    }
+                },
+                onTitleLongClick = { state.openFolders() },
+                expanded = openId == folder.id,
                 onLaunch = onLaunch,
                 onLongPress = { state.sheetApp = it }
             )
@@ -74,6 +90,8 @@ fun FolderTile(
     title: String,
     apps: List<AppEntry>,
     onTitleClick: () -> Unit = {},
+    onTitleLongClick: (() -> Unit)? = null,
+    expanded: Boolean = true,
     onLaunch: (AppEntry) -> Unit = {},
     onLongPress: (AppEntry) -> Unit = {}
 ) {
@@ -108,10 +126,16 @@ fun FolderTile(
                     .padding(horizontal = (SIDE_PAD * s).dp, vertical = (12f * s).dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (state.tileTitle) {
-                    Pressable(onClick = onTitleClick) {
+                val compact = Zen.compactFolders
+                val showApps = !compact || expanded
+                if (state.tileTitle || compact) {
+                    Pressable(onClick = onTitleClick, onLongClick = onTitleLongClick) {
                         MistText(
-                            text = title,
+                            text = if (compact) {
+                                title + "  ·  " + apps.size + (if (expanded) "  ▴" else "  ▾")
+                            } else {
+                                title
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(
@@ -122,8 +146,11 @@ fun FolderTile(
                             )
                         )
                     }
-                    Spacer(Modifier.height((6f * s).dp))
+                    if (showApps) {
+                        Spacer(Modifier.height((6f * s).dp))
+                    }
                 }
+                AnimatedVisibility(visible = showApps) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy((CELL_GAP * s).dp, Alignment.CenterHorizontally)
@@ -138,7 +165,7 @@ fun FolderTile(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 AppIcon(app, ICON_BASE.dp)
-                                if (state.tileNames) {
+                                if (state.tileNames && Zen.labelMode != 2) {
                                     Spacer(Modifier.height((4f * s).dp))
                                     MistText(
                                         text = app.label,
@@ -147,7 +174,7 @@ fun FolderTile(
                                         overflow = TextOverflow.Ellipsis,
                                         style = TextStyle(
                                             color = theme.text,
-                                            fontSize = (11.5f * s).sp,
+                                            fontSize = (11.5f * s * Zen.labelScale()).sp,
                                             textAlign = TextAlign.Center,
                                             shadow = theme.shadow
                                         )
@@ -156,6 +183,7 @@ fun FolderTile(
                             }
                         }
                     }
+                }
                 }
             }
         }

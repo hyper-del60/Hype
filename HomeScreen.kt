@@ -499,8 +499,8 @@ private fun HomeContent(
                         dy = 0f
                     },
                     onDragEnd = {
-                        if (state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode) {
-                            // Kuch khiskate waqt swipe gestures band.
+                        if (state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode || Zen.multiRecent()) {
+                            // Kuch khiskate waqt (ya do ungli swipe ke baad) swipe gestures band.
                         } else if (abs(dy) > abs(dx)) {
                             if (dy < -threshold && state.sw.on("up")) {
                                 state.openDrawer()
@@ -527,16 +527,24 @@ private fun HomeContent(
                     onDoubleTap = {
                         // Khali jagah par double-tap = screen lock (Settings > Gestures).
                         if (!state.clockMoveMode && !state.homeMoveMode && !state.widgets.moveMode) {
-                            state.extras.lockNow()
+                            if (!Zen.gesture(Zen.gestDouble, state, context, onLaunch)) {
+                                state.extras.lockNow()
+                            }
                         }
                     },
                     onLongPress = {
-                        if (!state.sw.on("up")) {
-                            state.settingsPage = "switches"
-                            state.settingsOpen = true
+                        if (!Zen.gesture(Zen.gestLong, state, context, onLaunch)) {
+                            if (!state.sw.on("up")) {
+                                state.settingsPage = "switches"
+                                state.settingsOpen = true
+                            }
                         }
                     }
                 )
+            }
+            // Do ungli se upar / neeche swipe (Settings > Gestures > Blind gestures).
+            .twoFingerSwipe { up ->
+                Zen.gesture(if (up) Zen.gestTwoUp else Zen.gestTwoDown, state, context, onLaunch)
             }
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -579,7 +587,9 @@ private fun HomeContent(
                     .verticalScroll(scroll, enabled = scroll.maxValue > 0),
                 horizontalAlignment = if (stacked && !leftAlign) Alignment.CenterHorizontally else Alignment.Start
             ) {
-                if (state.focusMode) {
+                if (Zen.active) {
+                    ZenBanner(state)
+                } else if (state.focusMode) {
                     SectionLabel("FOCUS MODE ON")
                 }
                 if (showMusic) {
@@ -702,7 +712,7 @@ private fun HomeEntry(
                         overflow = TextOverflow.Ellipsis,
                         style = TextStyle(
                             color = theme.text,
-                            fontSize = iconNameSize.sp,
+                            fontSize = (iconNameSize * Zen.labelScale()).sp,
                             fontWeight = FontWeight.Light,
                             shadow = theme.shadow
                         )
@@ -723,17 +733,19 @@ private fun HomeEntry(
                         AppIcon(app, 52.dp)
                         Spacer(Modifier.height(8.dp))
                     }
-                    MistText(
-                        text = app.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            color = theme.text,
-                            fontSize = (iconNameSize - 4).coerceAtLeast(13).sp,
-                            fontWeight = FontWeight.Normal,
-                            shadow = theme.shadow
+                    if (Zen.labelMode != 2 || look == LOOK_TEXT) {
+                        MistText(
+                            text = app.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                color = theme.text,
+                                fontSize = ((iconNameSize - 4).coerceAtLeast(13) * Zen.labelScale()).sp,
+                                fontWeight = FontWeight.Normal,
+                                shadow = theme.shadow
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

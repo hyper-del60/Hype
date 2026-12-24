@@ -187,6 +187,9 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(top = 22.dp, bottom = 96.dp)
             ) {
+                if (query.isEmpty()) {
+                    item(key = "zen-quick") { QuickActionsPanel(state = state, onLaunch = onLaunch) }
+                }
                 if (query.isEmpty() && extras.clipboardRow) {
                     item(key = "x-clip") {
                         QuickRow(

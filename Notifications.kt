@@ -34,6 +34,8 @@ class MistNotificationService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         instance = this
+        Zen.init(applicationContext)
+        Zen.holdAll(this)
         refresh()
     }
 
@@ -48,6 +50,10 @@ class MistNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn != null) {
+            Zen.init(applicationContext)
+            Zen.holdIfNeeded(this, sbn)
+        }
         refresh()
     }
 

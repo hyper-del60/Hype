@@ -514,16 +514,18 @@ private fun GridRow(
                         AppIcon(app, 48.dp)
                         Spacer(Modifier.height(6.dp))
                     }
-                    MistText(
-                        text = app.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            color = if (dot(app)) theme.accent else theme.text,
-                            fontSize = (12f * textScale).sp,
-                            shadow = theme.shadow
+                    if (Zen.labelMode != 2 || LocalIconStyle.current.look == LOOK_TEXT) {
+                        MistText(
+                            text = app.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                color = if (dot(app)) theme.accent else theme.text,
+                                fontSize = (12f * textScale * Zen.labelScale()).sp,
+                                shadow = theme.shadow
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

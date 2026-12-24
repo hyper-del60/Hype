@@ -134,6 +134,8 @@ internal fun FocusPage(state: LauncherState) {
                 "You can also flip it from the Focus button in the drawer."
         )
 
+        ZenSessionBlock(state)
+
         GroupLabel("SCHEDULE")
         GroupCard {
             ToggleRow(
@@ -335,6 +337,8 @@ internal fun GesturesPage(state: LauncherState) {
             "This asks for Android's device admin permission, but only the lock-screen part. " +
                 "Turning the switch off removes it again, so the app can be uninstalled normally."
         )
+
+        GestureActionsBlock(state)
     }
 }
 

@@ -237,6 +237,7 @@ class ExtraSettings(private val context: Context, private val prefs: SharedPrefe
 
     /** Ab jo theme dikhna chahiye. Auto band ho to wahi jo Appearance mein chuna hai. */
     fun activeTheme(manual: Int, count: Int): Int {
+        if (Zen.oledNow) return count - 1
         if (!autoTheme) return manual
         return if (isNightNow()) nightShown(manual, count) else dayShown(manual, count)
     }

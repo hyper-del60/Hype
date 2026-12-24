@@ -134,6 +134,7 @@ fun LauncherRoot(state: LauncherState) {
     LaunchedEffect(Unit) {
         while (true) {
             state.extras.tick()
+            Zen.tick()
             kotlinx.coroutines.delay(20_000L)
         }
     }

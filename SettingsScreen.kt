@@ -303,6 +303,8 @@ private fun AppearancePage(state: LauncherState) {
         OptionBlock("FONT", "Applies to the whole launcher, clock date format follows the font.") {
             Chips(fontNames, state.fontIndex, perRow = 2, families = fontFamilies) { state.updateFont(it) }
         }
+
+        OledBlock(state)
     }
 }
 
@@ -703,6 +705,8 @@ private fun TilesPage(state: LauncherState) {
                 onChange = { state.updateTileNames(it) }
             ) { tint -> SGlyphIcon(SGlyph.APPS, tint, Modifier.size(20.dp)) }
         }
+
+        CompactFoldersBlock()
 
         GroupLabel("RESET")
         GroupCard {

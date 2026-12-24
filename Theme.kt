@@ -85,6 +85,22 @@ val Themes: List<MistTheme> = listOf(
         scrimBottom = Color(0x77FFFFFF),
         darkIcons = true,
         shadow = noShadow
+    ),
+    // True #000000 for OLED screens (also used automatically on Battery Saver if enabled).
+    MistTheme(
+        name = "OLED",
+        text = Color.White,
+        dim = Color(0xB3FFFFFF),
+        faint = Color(0x80FFFFFF),
+        accent = Color.White,
+        field = Color(0x1FFFFFFF),
+        drawerBg = Color(0xFF000000),
+        sheetBg = Color(0xFF000000),
+        scrim = Color(0xCC000000),
+        scrimTop = Color(0x66000000),
+        scrimBottom = Color(0xCC000000),
+        darkIcons = false,
+        shadow = noShadow
     )
 )
 
