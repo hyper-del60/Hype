@@ -166,8 +166,10 @@ private fun WidgetHost(
 
     fun nowY(): Float = ((if (cfg.y >= 0f) cfg.y else defPos.second) * unit).coerceIn(0f, limitY)
 
-    val look = WidgetLooks[cfg.look]
-    val accent = WidgetAccents.getOrNull(cfg.accent) ?: look.accent
+    val baseLook = WidgetLooks[cfg.look]
+    val bare = Zen.widgetBare
+    val look = if (bare) bareLook(baseLook, theme) else baseLook
+    val accent = WidgetAccents.getOrNull(cfg.accent) ?: baseLook.accent
 
     Box(
         Modifier
@@ -189,9 +191,16 @@ private fun WidgetHost(
             Box(
                 Modifier
                     .size(width = def.w.dp, height = def.h.dp)
-                    .clip(RoundedCornerShape(look.radius.dp))
-                    .background(Brush.verticalGradient(listOf(look.top, look.bottom)))
-                    .border(1.dp, look.border, RoundedCornerShape(look.radius.dp))
+                    .then(
+                        if (bare) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(look.radius.dp))
+                                .background(Brush.verticalGradient(listOf(look.top, look.bottom)))
+                                .border(1.dp, look.border, RoundedCornerShape(look.radius.dp))
+                        }
+                    )
                     .pointerInput(moving) {
                         if (!moving) detectTapGestures(onLongPress = { state.startWidgetMove() })
                     }
@@ -269,7 +278,8 @@ private fun WT(
             fontSize = size.sp,
             fontWeight = weight,
             letterSpacing = spacing.sp,
-            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None
+            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None,
+            shadow = if (Zen.widgetBare) LocalTheme.current.shadow else null
         )
     )
 }

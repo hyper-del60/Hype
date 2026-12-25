@@ -56,6 +56,8 @@ fun WidgetsPage(state: LauncherState) {
             ) { tint -> SGlyphIcon(SGlyph.PALETTE, tint, Modifier.size(20.dp)) }
         }
 
+        WidgetBoxBlock()
+
         GroupLabel("ADD WIDGETS")
         GroupCard {
             WidgetDefs.forEachIndexed { index, def ->
