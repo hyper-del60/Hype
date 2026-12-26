@@ -158,6 +158,9 @@ private fun HubPage(state: LauncherState) {
         (if (ex.schedOn) " \u00B7 ${fmtTime(ex.schedStart)} to ${fmtTime(ex.schedEnd)}" else "")
 
     PageScaffold(title = "Settings", subtitle = "Mist Launcher") {
+        PresetCard(state)
+
+        GroupLabel("CONTROLS")
         GroupCard {
             NavRow(
                 title = "On / Off",

@@ -60,7 +60,8 @@ fun TypographyClock(now: Long, is24: Boolean) {
     val theme = LocalTheme.current
     val date = Date(now)
     val hourColor = if (theme.darkIcons) Color(0xFF3C3F48) else Color(0xFF9195A1)
-    val minuteColor = Color(0xFFFF7B68)
+    // OLED theme (Midnight Glass) par minute warm beige, baaki themes par pehle jaisa.
+    val minuteColor = if (theme.name == "OLED") Color(0xFFD8C8B0) else Color(0xFFFF7B68)
     val big = TextStyle(
         fontSize = 100.sp,
         lineHeight = 88.sp,
