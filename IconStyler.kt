@@ -12,7 +12,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 
-// 10 icon looks (Mist Launcher icon looks & styles).
+// 11 icon looks (Mist Launcher icon looks & styles).
 const val LOOK_ORIGINAL = 0
 const val LOOK_MONO = 1
 const val LOOK_BADGE = 2
@@ -23,11 +23,12 @@ const val LOOK_SLATE = 6  // dark graphite tile + grey glyph
 const val LOOK_CLAY = 7      // 3D soft-clay squircles
 const val LOOK_GRADIENT = 8  // modern gradient squircles
 const val LOOK_GLASS = 9     // dark glass tiles + rangeen glyph
-const val LOOK_COUNT = 10
+const val LOOK_HYPER = 10    // HyperOS jaisa: kaala squircle tile, patla bevel, bada rangeen glyph
+const val LOOK_COUNT = 11
 
 val IconLookNames = listOf(
     "Original", "Monochrome", "Monogram", "Duotone", "Text only", "Dark tile", "Grey tile",
-    "3D Clay", "Gradient", "Dark glass"
+    "3D Clay", "Gradient", "Dark glass", "Hyper dark"
 )
 
 /**
@@ -55,7 +56,7 @@ object IconStyler {
                 LOOK_TINT -> tint(drawable)
                 LOOK_TILE -> tile(drawable, grey = false)
                 LOOK_SLATE -> tile(drawable, grey = true)
-                LOOK_CLAY, LOOK_GRADIENT, LOOK_GLASS -> IconPacks.render(drawable, packageName, label, look)
+                LOOK_CLAY, LOOK_GRADIENT, LOOK_GLASS, LOOK_HYPER -> IconPacks.render(drawable, packageName, label, look)
                 else -> null
             }
         }.getOrNull()
@@ -137,12 +138,18 @@ object IconStyler {
     }
 
     /** Adaptive icon ka foreground (rangeen glyph); legacy icon ho to poora icon thoda chhota karke. */
-    internal fun glyphBitmap(drawable: Drawable): Bitmap {
+    internal fun glyphBitmap(drawable: Drawable): Bitmap = glyphWithSource(drawable).first
+
+    /**
+     * Glyph bitmap aur ye ki wo kahan se aaya: true = adaptive foreground layer (sirf glyph),
+     * false = poora (legacy) icon thoda chhota karke.
+     */
+    internal fun glyphWithSource(drawable: Drawable): Pair<Bitmap, Boolean> {
         if (drawable is AdaptiveIconDrawable) {
             val fg: Drawable? = drawable.foreground
             if (fg != null) {
                 val layer = renderLayer(fg)
-                if (coverage(alphaOf(layer)) in 0.02f..0.9f) return layer
+                if (coverage(alphaOf(layer)) in 0.02f..0.9f) return Pair(layer, true)
                 layer.recycle()
             }
         }
@@ -151,7 +158,7 @@ object IconStyler {
         val inset = SIZE * 14 / 100
         Canvas(out).drawBitmap(flat, null, Rect(inset, inset, SIZE - inset, SIZE - inset), null)
         flat.recycle()
-        return out
+        return Pair(out, false)
     }
 
     // ---- duotone ----
@@ -308,3 +315,4 @@ object IconStyler {
         return out
     }
 }
+
