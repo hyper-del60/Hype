@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,50 +73,78 @@ private val TileGlassLabels = listOf("Clear", "Soft", "Frosted", "Solid")
 
 // ---------------------------------------------------------------- spatial glass primitives
 
+@Composable
+private fun isLightTheme(): Boolean = LocalTheme.current.drawerBg.luminance() > 0.5f
+
 /**
- * Spatial glass rim border: top-left specular white highlight fading smoothly
- * into subtle glass edge at bottom-right.
+ * Clean theme-adaptive specular rim border for both Dark/OLED and Light themes.
  */
 @Composable
 internal fun spatialRimBrush(active: Boolean = false): Brush {
     val theme = LocalTheme.current
-    return if (active) {
-        Brush.linearGradient(
+    val light = isLightTheme()
+    return when {
+        active -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.55f),
-                theme.accent.copy(alpha = 0.58f),
-                theme.accent.copy(alpha = 0.18f)
+                Color.White.copy(alpha = if (light) 0.85f else 0.55f),
+                theme.accent.copy(alpha = 0.65f),
+                theme.accent.copy(alpha = 0.22f)
             )
         )
-    } else {
-        Brush.linearGradient(
+        light -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.30f),
-                theme.text.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.92f),
+                Color.Black.copy(alpha = 0.08f),
+                Color.Black.copy(alpha = 0.05f)
+            )
+        )
+        else -> Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.26f),
+                Color.White.copy(alpha = 0.09f),
                 Color.White.copy(alpha = 0.04f)
             )
         )
     }
 }
 
+/**
+ * Smooth frosted glass surface fill with NO metallic mid-band.
+ * Automatically adapts cleanly to Dark/OLED and Light themes.
+ */
 @Composable
 internal fun spatialGlassFill(active: Boolean = false): Brush {
     val theme = LocalTheme.current
-    return if (active) {
-        Brush.verticalGradient(
+    val light = isLightTheme()
+    return when {
+        active -> Brush.verticalGradient(
             listOf(
-                theme.accent.copy(alpha = 0.30f),
-                theme.accent.copy(alpha = 0.14f)
+                theme.accent.copy(alpha = if (light) 0.24f else 0.30f),
+                theme.accent.copy(alpha = if (light) 0.12f else 0.16f)
             )
         )
+        light -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.84f),
+                Color.White.copy(alpha = 0.66f)
+            )
+        )
+        else -> Brush.verticalGradient(
+            listOf(
+                Color(0xFF1F2731).copy(alpha = 0.72f),
+                Color(0xFF12161D).copy(alpha = 0.78f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun solidGlassSurface(): Color {
+    val theme = LocalTheme.current
+    return if (isLightTheme()) {
+        Color.White.copy(alpha = 0.93f)
     } else {
-        Brush.verticalGradient(
-            listOf(
-                theme.text.copy(alpha = 0.11f),
-                theme.field.copy(alpha = 0.56f),
-                theme.text.copy(alpha = 0.05f)
-            )
-        )
+        theme.sheetBg.copy(alpha = 0.92f)
     }
 }
 
@@ -133,34 +162,40 @@ private fun Modifier.spatialGlass(
 @Composable
 private fun SpatialAmbientBackdrop(modifier: Modifier = Modifier) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
+    val isMonoAccent = (theme.accent.red - theme.accent.green).let { it * it } < 0.01f &&
+        (theme.accent.green - theme.accent.blue).let { it * it } < 0.01f
+    val primaryGlow = if (isMonoAccent) Color(0xFF2CB5C0) else theme.accent
+    val secondaryGlow = if (isMonoAccent) Color(0xFF6B5CE7) else theme.accent
+
     Box(modifier.fillMaxSize().background(theme.drawerBg)) {
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(theme.accent.copy(alpha = 0.24f), Color.Transparent),
-                    center = Offset(size.width * 0.14f, size.height * 0.12f),
+                    colors = listOf(primaryGlow.copy(alpha = if (light) 0.14f else 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.15f, size.height * 0.14f),
                     radius = size.width * 0.85f
                 ),
                 radius = size.width * 0.85f,
-                center = Offset(size.width * 0.14f, size.height * 0.12f)
+                center = Offset(size.width * 0.15f, size.height * 0.14f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(theme.text.copy(alpha = 0.12f), Color.Transparent),
-                    center = Offset(size.width * 0.92f, size.height * 0.42f),
-                    radius = size.width * 0.72f
+                    colors = listOf(secondaryGlow.copy(alpha = if (light) 0.10f else 0.16f), Color.Transparent),
+                    center = Offset(size.width * 0.88f, size.height * 0.45f),
+                    radius = size.width * 0.78f
                 ),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.92f, size.height * 0.42f)
+                radius = size.width * 0.78f,
+                center = Offset(size.width * 0.88f, size.height * 0.45f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(theme.accent.copy(alpha = 0.16f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.94f),
-                    radius = size.width * 0.9f
+                    colors = listOf(primaryGlow.copy(alpha = if (light) 0.10f else 0.14f), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.92f),
+                    radius = size.width * 0.88f
                 ),
-                radius = size.width * 0.9f,
-                center = Offset(size.width * 0.5f, size.height * 0.94f)
+                radius = size.width * 0.88f,
+                center = Offset(size.width * 0.5f, size.height * 0.92f)
             )
         }
     }
@@ -168,14 +203,10 @@ private fun SpatialAmbientBackdrop(modifier: Modifier = Modifier) {
 
 // ---------------------------------------------------------------- root screen
 
-/**
- * Spatial UI Settings: floating translucent glass panels, specular rim borders,
- * ambient radial depth backdrop, and an elevated floating capsule ornament bar.
- */
 @Composable
 fun SettingsScreen(state: LauncherState) {
-    val theme = LocalTheme.current
     val page = state.settingsPage
+    val light = isLightTheme()
 
     Box(
         Modifier
@@ -228,7 +259,7 @@ fun SettingsScreen(state: LauncherState) {
                     Modifier
                         .width(1.dp)
                         .height(22.dp)
-                        .background(Color.White.copy(alpha = 0.16f))
+                        .background(if (light) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f))
                 )
                 BarButton(
                     label = if (state.focusMode) "Focus on" else "Focus",
@@ -271,7 +302,6 @@ private fun HubPage(state: LauncherState) {
     PageScaffold(title = "Settings", subtitle = "${theme.name} \u00B7 $fontName") {
         PresetCard(state)
 
-        // Floating glass quick controls
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SpatialQuickTile(
@@ -290,7 +320,6 @@ private fun HubPage(state: LauncherState) {
             ) { tint -> SGlyphIcon(SGlyph.SLIDERS, tint, Modifier.size(20.dp)) }
         }
 
-        // Elevated 2-column spatial bento glass panes
         GroupLabel("SPACES")
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -411,6 +440,7 @@ private fun SpatialQuickTile(
     icon: @Composable (Color) -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val shape = RoundedCornerShape(24.dp)
     val tint = if (active) theme.accent else theme.text
 
@@ -433,14 +463,18 @@ private fun SpatialQuickTile(
                     .background(
                         Brush.radialGradient(
                             listOf(
-                                theme.accent.copy(alpha = if (active) 0.42f else 0.24f),
-                                theme.accent.copy(alpha = 0.08f)
+                                theme.accent.copy(alpha = if (active) 0.38f else 0.20f),
+                                theme.accent.copy(alpha = 0.05f)
                             )
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = if (active) 0.45f else 0.20f), CircleShape),
+                    .border(
+                        1.dp,
+                        if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.22f),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
-            ) { icon(if (active) theme.text else theme.accent) }
+            ) { icon(if (active && !light) theme.text else theme.accent) }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 MistText(
@@ -453,7 +487,7 @@ private fun SpatialQuickTile(
                     text = value,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = if (active) theme.text.copy(alpha = 0.82f) else theme.faint, fontSize = 12.sp)
+                    style = TextStyle(color = if (active) theme.text.copy(alpha = 0.8f) else theme.faint, fontSize = 12.sp)
                 )
             }
         }
@@ -469,6 +503,7 @@ private fun SpatialBentoTile(
     icon: @Composable (Color) -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val shape = RoundedCornerShape(26.dp)
 
     Pressable(onClick = onClick, modifier = modifier) { pressed ->
@@ -494,21 +529,29 @@ private fun SpatialBentoTile(
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
-                                listOf(theme.accent.copy(alpha = 0.28f), theme.accent.copy(alpha = 0.06f))
+                                listOf(theme.accent.copy(alpha = 0.22f), theme.accent.copy(alpha = 0.05f))
                             )
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                        .border(
+                            1.dp,
+                            if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.22f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) { icon(theme.accent) }
                 Box(
                     Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                        .background(if (light) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.08f))
+                        .border(
+                            1.dp,
+                            if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.14f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    SGlyphIcon(SGlyph.CHEVRON, theme.text.copy(alpha = 0.72f), Modifier.size(13.dp))
+                    SGlyphIcon(SGlyph.CHEVRON, theme.text.copy(alpha = 0.65f), Modifier.size(13.dp))
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -830,7 +873,6 @@ private fun SizePage(state: LauncherState) {
     }
 }
 
-/** 5% ke steps mein. */
 internal fun snap(v: Float): Float = (v * 20f).roundToInt() / 20f
 
 @Composable
@@ -989,6 +1031,7 @@ private fun TilePreview(state: LauncherState) {
 @Composable
 internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val frac = ((value - min) / (max - min)).coerceIn(0f, 1f)
     Box(
         Modifier
@@ -1011,16 +1054,18 @@ internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) 
             },
         contentAlignment = Alignment.Center
     ) {
-        // Glass track groove
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                .background(if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.10f))
+                .border(
+                    1.dp,
+                    if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.14f),
+                    CircleShape
+                )
         )
-        // Subtle step ticks
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1030,11 +1075,10 @@ internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) 
                     Modifier
                         .size(3.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(if (light) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.25f))
                 )
             }
         }
-        // Active glowing fill + pearl knob
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -1043,7 +1087,7 @@ internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) 
                     .clip(CircleShape)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(theme.accent.copy(alpha = 0.65f), theme.accent)
+                            listOf(theme.accent.copy(alpha = 0.7f), theme.accent)
                         )
                     )
             )
@@ -1052,7 +1096,7 @@ internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) 
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(theme.accent.copy(alpha = 0.22f))
-                    .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -1061,7 +1105,7 @@ internal fun SizeSlider(value: Float, min: Float, max: Float, onChange: (Float) 
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = 0.95f), theme.accent.copy(alpha = 0.9f))
+                                listOf(Color.White, theme.accent)
                             )
                         )
                 )
@@ -1084,6 +1128,7 @@ internal fun PageScaffold(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val density = LocalDensity.current
     val scroll = rememberScrollState()
     val collapsePx = with(density) { 58.dp.toPx() }
@@ -1099,12 +1144,15 @@ internal fun PageScaffold(
         ) {
             Spacer(Modifier.height(50.dp))
             Column(Modifier.padding(start = 4.dp, top = 16.dp, bottom = 14.dp)) {
-                // Floating spatial pill breadcrumb
                 Row(
                     Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .background(if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.09f))
+                        .border(
+                            1.dp,
+                            if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.16f),
+                            CircleShape
+                        )
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1140,36 +1188,50 @@ internal fun PageScaffold(
             Spacer(Modifier.height(145.dp))
         }
 
-        // Sticky frosted glass header bar appearing on scroll
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 6.dp)
-                .alpha(f),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
+        // Solid-fade sticky header backing so scrolling cards never bleed under the title
+        if (f > 0.01f) {
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .spatialGlass(shape = CircleShape, active = false, borderWidth = 1.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                MistText(
-                    text = title,
-                    style = TextStyle(
-                        color = theme.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                theme.drawerBg.copy(alpha = 0.96f * f),
+                                theme.drawerBg.copy(alpha = 0.90f * f),
+                                Color.Transparent
+                            )
+                        )
                     )
-                )
+                    .statusBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .alpha(f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(CircleShape)
+                        .background(solidGlassSurface())
+                        .border(1.dp, spatialRimBrush(active = false), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MistText(
+                        text = title,
+                        style = TextStyle(
+                            color = theme.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
 }
 
-/** Floating visionOS-style glass ornament capsule at the bottom thumb zone. */
+/** Floating visionOS-style glass ornament capsule with dense frosted backing. */
 @Composable
 private fun BottomBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
     val theme = LocalTheme.current
@@ -1178,16 +1240,22 @@ private fun BottomBar(modifier: Modifier, content: @Composable RowScope.() -> Un
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, theme.drawerBg.copy(alpha = 0.72f))
+                    listOf(
+                        Color.Transparent,
+                        theme.drawerBg.copy(alpha = 0.72f),
+                        theme.drawerBg.copy(alpha = 0.94f)
+                    )
                 )
             )
             .navigationBarsPadding()
-            .padding(top = 20.dp, bottom = 18.dp),
+            .padding(top = 24.dp, bottom = 18.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             Modifier
-                .spatialGlass(shape = CircleShape, active = false, borderWidth = 1.2.dp)
+                .clip(CircleShape)
+                .background(solidGlassSurface())
+                .border(1.dp, spatialRimBrush(active = false), CircleShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1204,9 +1272,10 @@ private fun BarButton(
     icon: @Composable (Color) -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val tint = theme.text
     val bg by animateColorAsState(
-        targetValue = if (active) theme.accent.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.04f),
+        targetValue = if (active) theme.accent.copy(alpha = 0.28f) else Color.Transparent,
         animationSpec = tween(180),
         label = "spatial-bar-btn-bg"
     )
@@ -1219,14 +1288,14 @@ private fun BarButton(
                 .background(bg)
                 .border(
                     1.dp,
-                    if (active) Color.White.copy(alpha = 0.4f) else Color.Transparent,
+                    if (active) theme.accent.copy(alpha = 0.55f) else Color.Transparent,
                     CircleShape
                 )
                 .padding(horizontal = 20.dp, vertical = 11.dp)
                 .alpha(if (pressed) 0.72f else 1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            icon(if (active) theme.accent else tint)
+            icon(if (active && !light) theme.accent else tint)
             Spacer(Modifier.width(8.dp))
             MistText(
                 text = label,
@@ -1276,12 +1345,13 @@ internal fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun RowDivider() {
+    val light = isLightTheme()
     Box(
         Modifier
             .padding(start = 66.dp, end = 16.dp)
             .fillMaxWidth()
             .height(1.dp)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f))
     )
 }
 
@@ -1301,6 +1371,7 @@ private fun RowShell(
     trailing: @Composable RowScope.() -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     Pressable(onClick = onClick, modifier = Modifier.fillMaxWidth()) { pressed ->
         Row(
             Modifier
@@ -1316,10 +1387,14 @@ private fun RowShell(
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
-                            listOf(theme.accent.copy(alpha = 0.24f), theme.accent.copy(alpha = 0.06f))
+                            listOf(theme.accent.copy(alpha = 0.22f), theme.accent.copy(alpha = 0.05f))
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                    .border(
+                        1.dp,
+                        if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.20f),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) { icon(theme.accent) }
             Spacer(Modifier.width(12.dp))
@@ -1355,13 +1430,18 @@ internal fun NavRow(
     icon: @Composable (Color) -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     RowShell(title = title, subtitle = subtitle, onClick = onClick, icon = icon) {
         if (trailing != null) {
             Box(
                 Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .background(if (light) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.10f))
+                    .border(
+                        1.dp,
+                        if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.16f),
+                        CircleShape
+                    )
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 MistText(
@@ -1376,7 +1456,7 @@ internal fun NavRow(
                 Modifier
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.06f)),
+                    .background(if (light) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center
             ) {
                 SGlyphIcon(SGlyph.CHEVRON, theme.faint, Modifier.size(13.dp))
@@ -1401,8 +1481,13 @@ internal fun ToggleRow(
 @Composable
 private fun MistSwitch(checked: Boolean) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     val trackColor by animateColorAsState(
-        targetValue = if (checked) theme.accent.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.12f),
+        targetValue = when {
+            checked -> theme.accent
+            light -> Color.Black.copy(alpha = 0.14f)
+            else -> Color.White.copy(alpha = 0.16f)
+        },
         animationSpec = tween(180),
         label = "spatial-switch-track"
     )
@@ -1414,7 +1499,11 @@ private fun MistSwitch(checked: Boolean) {
             .background(trackColor)
             .border(
                 1.dp,
-                if (checked) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f),
+                when {
+                    checked -> theme.accent.copy(alpha = 0.55f)
+                    light -> Color.Black.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.20f)
+                },
                 CircleShape
             )
             .padding(3.dp),
@@ -1424,13 +1513,7 @@ private fun MistSwitch(checked: Boolean) {
             Modifier
                 .size(23.dp)
                 .clip(CircleShape)
-                .background(
-                    if (checked) {
-                        Brush.radialGradient(listOf(Color.White, theme.onAccent.copy(alpha = 0.9f)))
-                    } else {
-                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.8f), theme.dim.copy(alpha = 0.7f)))
-                    }
-                )
+                .background(if (checked) theme.onAccent else Color.White)
         )
     }
 }
@@ -1444,6 +1527,7 @@ internal fun Chips(
     onSelect: (Int) -> Unit
 ) {
     val theme = LocalTheme.current
+    val light = isLightTheme()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.indices.chunked(perRow).forEach { rowIndices ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1459,19 +1543,19 @@ internal fun Chips(
                                 .graphicsLayer { scaleX = s; scaleY = s }
                                 .clip(shape)
                                 .background(
-                                    if (on) {
-                                        Brush.verticalGradient(
-                                            listOf(theme.accent, theme.accent.copy(alpha = 0.78f))
-                                        )
-                                    } else {
-                                        Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.03f))
-                                        )
+                                    when {
+                                        on -> theme.accent
+                                        light -> Color.Black.copy(alpha = 0.05f)
+                                        else -> Color.White.copy(alpha = 0.08f)
                                     }
                                 )
                                 .border(
                                     1.dp,
-                                    if (on) Color.White.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.14f),
+                                    when {
+                                        on -> theme.accent
+                                        light -> Color.Black.copy(alpha = 0.08f)
+                                        else -> Color.White.copy(alpha = 0.14f)
+                                    },
                                     shape
                                 )
                                 .alpha(if (pressed) 0.8f else 1f),
