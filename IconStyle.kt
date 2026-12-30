@@ -98,7 +98,7 @@ fun AppIcon(app: AppEntry, size: Dp, modifier: Modifier = Modifier) {
             OriginalIcon(bmp, s, shape, modifier)
         }
 
-        LOOK_CLAY, LOOK_GRADIENT, LOOK_GLASS -> {
+        LOOK_CLAY, LOOK_GRADIENT, LOOK_GLASS, LOOK_HYPER -> {
             // Pack icon apna squircle aur shadow khud banata hai, isliye clip nahi karte.
             val bmp = style.styled["${style.look}:${app.key}"]
             if (bmp != null) {
