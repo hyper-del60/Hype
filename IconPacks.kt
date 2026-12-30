@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 
 /**
@@ -23,6 +24,9 @@ object IconPacks {
     const val PS = 160
 
     private const val NEXP = 4.2
+
+    /** Hyper dark ka squircle (screenshot ke kone se naapa): NEXP se thoda gol. */
+    private const val HYPER_NEXP = 4.6
     private val GLASS_TOP = 0xFF23252B.toInt()
     private val GLASS_BOT = 0xFF15161A.toInt()
 
@@ -36,6 +40,11 @@ object IconPacks {
         val spec: PackSpec? = if (id != null) table[id] else null
         val out = Bitmap.createBitmap(PS, PS, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
+        if (look == LOOK_HYPER) {
+            // Glyph Dark glass ke designed glyphs se (agar app ka design hai), tile apna alag.
+            renderHyper(canvas, drawable, spec)
+            return out
+        }
         if (spec != null) {
             drawTile(canvas, look, spec.top, spec.bot, spec.glow)
             val gb = Bitmap.createBitmap(PS, PS, Bitmap.Config.ARGB_8888)
@@ -130,6 +139,85 @@ object IconPacks {
         c.drawPaint(shaderPaint(lin(0f, ins, 0f, s * 0.5f, 0x18FFFFFF, 0x00FFFFFF)))
         c.restore()
         c.drawPath(sq, strokePaint(lin(0f, ins, 0f, s, 0x40FFFFFF, 0x08FFFFFF), 0.008f * s))
+    }
+
+    // ---------------------------------------------------------------- Hyper dark (HyperOS jaisa)
+
+    private fun renderHyper(canvas: Canvas, drawable: Drawable, spec: PackSpec?) {
+        tileHyper(canvas, PS.toFloat())
+        val gb = Bitmap.createBitmap(PS, PS, Bitmap.Config.ARGB_8888)
+        val gc = Canvas(gb)
+        if (spec != null) {
+            drawLayers(gc, spec.layers, spec.mono, spec.gs, spec.gdy)
+        } else {
+            hyperGlyph(gc, drawable)
+        }
+        canvas.drawBitmap(gb, 0f, 0f, null)
+        gb.recycle()
+    }
+
+    /**
+     * Screenshot jaisa tile: lagbhag kaala squircle (upar #232324 se neeche #09090A),
+     * ek patli bevel line (upar sabse chamakdar, bagal mein halki, neeche thodi), glyph par koi shadow nahi.
+     */
+    private fun tileHyper(c: Canvas, s: Float) {
+        // Screenshot mein tile poora dabba bharta hai (bahar koi margin nahi), isliye inset sirf bevel ke liye.
+        val ins = 0.006f * s
+        val sq = squircle(ins, ins, s - ins, s - ins, HYPER_NEXP)
+        // Kaali screen par dikhta nahi; wallpaper par tile ko halka uthata hai.
+        shadowOf(c, sq, 0.008f * s, 0.014f * s, 0x4D000000)
+        c.drawPath(sq, shaderPaint(lin(0f, ins, 0f, s - ins, 0xFF232324.toInt(), 0xFF09090A.toInt())))
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG)
+        rim.shader = LinearGradient(
+            0f, ins, 0f, s - ins,
+            intArrayOf(0x78FFFFFF, 0x12FFFFFF, 0x0EFFFFFF, 0x30FFFFFF),
+            floatArrayOf(0f, 0.3f, 0.7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rim.style = Paint.Style.STROKE
+        rim.strokeWidth = 0.012f * s
+        c.drawPath(sq, rim)
+    }
+
+    /**
+     * Designed glyph na ho to app ka asli glyph, tile par bada:
+     * rangeen glyph jaisa hai waisa; safed glyph (jaise WhatsApp ka phone) app ke apne rang mein;
+     * gehra glyph halka silhouette (kaale tile par dikhe), taaki tile par hamesha rangeen / roshan glyph rahe.
+     */
+    private fun hyperGlyph(gc: Canvas, drawable: Drawable) {
+        val s = PS.toFloat()
+        val pair = IconStyler.glyphWithSource(drawable)
+        val glyph = pair.first
+        val isLayer = pair.second
+        if (isLayer) {
+            val n = glyph.width
+            val px = IntArray(n * n)
+            glyph.getPixels(px, 0, n, 0, 0, n, n)
+            val avg = avgLum(glyph)
+            var tint = 0
+            if (avg < 0.2f) {
+                tint = 0xEDEDEF
+            } else if (avg > 0.88f && drawable is AdaptiveIconDrawable) {
+                val hsv = FloatArray(3)
+                Color.colorToHSV(dominant(drawable), hsv)
+                if (hsv[1] >= 0.25f) {
+                    hsv[2] = hsv[2].coerceAtLeast(0.8f)
+                    tint = Color.HSVToColor(hsv) and 0xFFFFFF
+                }
+            }
+            if (tint != 0) {
+                for (i in px.indices) {
+                    val a = px[i] ushr 24
+                    if (a != 0) px[i] = (a shl 24) or tint
+                }
+                glyph.setPixels(px, 0, n, 0, 0, n, n)
+            }
+        }
+        // Layer ka kala hissa pehle se 1/6 kata hua hai; poora legacy icon (pehle se chhota kiya hua) thoda aur bada.
+        val inset = (if (isLayer) 0.12f else 0.06f) * s
+        val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        gc.drawBitmap(glyph, null, RectF(inset, inset, s - inset, s - inset), smooth)
+        glyph.recycle()
     }
 
     private fun shadowOf(c: Canvas, shape: Path, dy: Float, blur: Float, color: Int) {
@@ -378,7 +466,7 @@ object IconPacks {
 
     // ---------------------------------------------------------------- small helpers
 
-    private fun squircle(l: Float, t: Float, r: Float, b: Float): Path {
+    private fun squircle(l: Float, t: Float, r: Float, b: Float, n: Double = NEXP): Path {
         val p = Path()
         val cx = (l + r) / 2f
         val cy = (t + b) / 2f
@@ -389,8 +477,8 @@ object IconPacks {
             val a = 2.0 * Math.PI * i / steps
             val c = Math.cos(a)
             val sn = Math.sin(a)
-            val x = cx + hw * Math.copySign(Math.pow(Math.abs(c), 2.0 / NEXP), c)
-            val y = cy + hh * Math.copySign(Math.pow(Math.abs(sn), 2.0 / NEXP), sn)
+            val x = cx + hw * Math.copySign(Math.pow(Math.abs(c), 2.0 / n), c)
+            val y = cy + hh * Math.copySign(Math.pow(Math.abs(sn), 2.0 / n), sn)
             if (i == 0) p.moveTo(x.toFloat(), y.toFloat()) else p.lineTo(x.toFloat(), y.toFloat())
         }
         p.close()
@@ -425,3 +513,7 @@ object IconPacks {
     private fun shade(c: Int, k: Float): Int =
         mix(c, if (k > 0f) -1 else 0xFF000000.toInt(), Math.abs(k))
 }
+
+
+
+        
