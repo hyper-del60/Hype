@@ -85,22 +85,6 @@ val Themes: List<MistTheme> = listOf(
         scrimBottom = Color(0x77FFFFFF),
         darkIcons = true,
         shadow = noShadow
-    ),
-    // True #000000 for OLED screens (also used automatically on Battery Saver if enabled).
-    MistTheme(
-        name = "OLED",
-        text = Color.White,
-        dim = Color(0xB3FFFFFF),
-        faint = Color(0x80FFFFFF),
-        accent = Color.White,
-        field = Color(0x1FFFFFFF),
-        drawerBg = Color(0xFF000000),
-        sheetBg = Color(0xFF000000),
-        scrim = Color(0xCC000000),
-        scrimTop = Color(0x66000000),
-        scrimBottom = Color(0xCC000000),
-        darkIcons = false,
-        shadow = noShadow
     )
 )
 
@@ -110,6 +94,7 @@ val LocalTheme = staticCompositionLocalOf { Themes[0] }
 val MistTheme.onAccent: Color
     get() = if (darkIcons) Color.White else Color(0xFF101216)
 
-/** Drawer / search ke peeche halka parda: wallpaper dikhta rehta hai par text padha ja sakta hai. */
+/** Drawer / search ke peeche halka parda: wallpaper dikhta rehta hai par text padha ja sakta hai.
+ *  Har theme ke apne drawerBg color se banta hai, isliye Mist/Sunrise/Mint/Ink sab alag dikhte hain. */
 val MistTheme.listScrim: Color
-    get() = if (darkIcons) Color(0x70FFFFFF) else Color(0x70000000)
+    get() = drawerBg.copy(alpha = 0.44f)
