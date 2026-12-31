@@ -597,7 +597,11 @@ private fun AppearancePage(state: LauncherState) {
             Chips(IconLookNames, state.drawerLook, perRow = 2) { state.updateDrawerLook(it) }
         }
         OptionBlock("DRAWER STYLE", "Layout of the app drawer.") {
-            Chips(listOf("Icon + name", "Names", "Icon grid"), state.drawerStyle, perRow = 2) { state.updateDrawerStyle(it) }
+            Chips(listOf("Icon + name", "Names", "Icon grid", "Spatial UI", "Free 2D Canvas"), state.drawerStyle, perRow = 2) {
+                state.updateDrawerStyle(it)
+                // Spatial UI setup A-Z wave rail ke saath aata hai.
+                if (it == DRAWER_SPATIAL) state.updateRailDrawer(true)
+            }
         }
         OptionBlock("FONT", "Applies to the whole launcher, clock date format follows the font.") {
             Chips(fontNames, state.fontIndex, perRow = 2, families = fontFamilies) { state.updateFont(it) }

@@ -102,6 +102,12 @@ private fun buildEntries(list: List<AppEntry>, hiddenView: Boolean, focusMode: B
 
 @Composable
 fun DrawerScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    // Spatial UI / Free 2D Canvas ka apna layout (DrawerSpatial.kt).
+    if (state.drawerStyle >= DRAWER_SPATIAL) {
+        SpatialDrawerHost(state, onLaunch)
+        return
+    }
+
     val theme = LocalTheme.current
     val notifs = NotificationStore.byPackage
     val list = state.drawerApps

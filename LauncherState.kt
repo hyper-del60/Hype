@@ -206,7 +206,7 @@ class LauncherState(context: Context) {
     )
         private set
 
-    var drawerStyle by mutableIntStateOf(prefs.getInt("drawer_style", 0).coerceIn(0, 2))
+    var drawerStyle by mutableIntStateOf(prefs.getInt("drawer_style", 0).coerceIn(0, 4))
         private set
 
     fun updateDrawerLook(look: Int) {
@@ -215,7 +215,7 @@ class LauncherState(context: Context) {
     }
 
     fun updateDrawerStyle(style: Int) {
-        drawerStyle = style.coerceIn(0, 2)
+        drawerStyle = style.coerceIn(0, 4)
         prefs.edit().putInt("drawer_style", drawerStyle).apply()
     }
 
