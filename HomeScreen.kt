@@ -513,6 +513,8 @@ private fun HomeContent(
                             }
                         } else if (dx > threshold && state.sw.on("right")) {
                             state.openFolders()
+                        } else if (dx < -threshold && state.homeOnly) {
+                            state.openDrawer()
                         }
                     },
                     onDrag = { _, amount ->
@@ -533,7 +535,7 @@ private fun HomeContent(
                         }
                     },
                     onLongPress = {
-                        if (!Zen.gesture(Zen.gestLong, state, context, onLaunch)) {
+                        if (!Zen.longPress(state, context, onLaunch)) {
                             if (!state.sw.on("up")) {
                                 state.settingsPage = "switches"
                                 state.settingsOpen = true

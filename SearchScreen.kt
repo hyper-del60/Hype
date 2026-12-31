@@ -24,6 +24,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,9 +53,16 @@ import androidx.compose.ui.unit.sp
  * Niagara jaisi search screen: upar pill search bar (3-dot menu ke saath),
  * neeche recently installed apps, bottom-right mein keyboard ka gol button.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    // Canvas style hamesha dark glass, chahe launcher theme koi bhi ho.
+    val theme = if (state.canvasSearch) Themes[0] else LocalTheme.current
+    CompositionLocalProvider(LocalTheme provides theme) { SearchContent(state, onLaunch) }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SearchContent(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     val theme = LocalTheme.current
     val notifs = NotificationStore.byPackage
     val focus = remember { FocusRequester() }
@@ -118,15 +128,17 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
         onDispose { keyboard?.hide() }
     }
 
-    val pillColor = if (theme.darkIcons) Color(0xCCFFFFFF) else Color(0xCC1E1F22)
+    val canvas = state.canvasSearch
+    val pillColor = if (canvas) Color(0x1AFFFFFF) else if (theme.darkIcons) Color(0xCCFFFFFF) else Color(0xCC1E1F22)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(theme.listScrim)
+            .background(if (canvas) Color.Transparent else theme.listScrim)
             // Peeche ka home / drawer touch na le.
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
+        if (canvas) SearchBackdrop()
         Column(
             Modifier
                 .fillMaxSize()
@@ -141,6 +153,7 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                     .height(50.dp)
                     .clip(CircleShape)
                     .background(pillColor)
+                    .border(1.dp, Color.White.copy(alpha = if (canvas) 0.16f else 0f), CircleShape)
                     .padding(start = 26.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -183,9 +196,9 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
 
             LazyColumn(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (canvas) Modifier.heightIn(max = 220.dp) else Modifier.weight(1f))
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(top = 22.dp, bottom = 96.dp)
+                contentPadding = PaddingValues(top = if (canvas) 0.dp else 22.dp, bottom = if (canvas) 8.dp else 96.dp)
             ) {
                 if (query.isEmpty()) {
                     item(key = "zen-quick") { QuickActionsPanel(state = state, onLaunch = onLaunch) }
@@ -202,7 +215,7 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     }
                 }
-                items(frequent, key = { "x-freq-" + it.key }) { app ->
+                items(if (canvas) emptyList() else frequent, key = { "x-freq-" + it.key }) { app ->
                     AppRow(
                         app = app,
                         dot = state.showDots && notifs.containsKey(app.packageName),
@@ -240,7 +253,7 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     )
                 }
-                items(shownResults, key = { it.key }) { app ->
+                items(if (canvas) emptyList() else shownResults, key = { it.key }) { app ->
                     AppRow(
                         app = app,
                         dot = state.showDots && notifs.containsKey(app.packageName),
@@ -268,6 +281,14 @@ fun SearchScreen(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                         )
                     }
                 }
+            }
+            if (canvas) {
+                // Apps floating tiles: khaali search mein saare apps, likhne par sirf match.
+                val tiles = remember(results, frequent, apps, hidden, query) {
+                    if (query.isNotEmpty()) results
+                    else (frequent + apps.filter { it.key !in hidden }.sortedBy { it.label.lowercase() }).distinctBy { it.key }
+                }
+                SearchCanvas(state, tiles, onLaunch, Modifier.weight(1f).fillMaxWidth())
             }
         }
 

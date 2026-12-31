@@ -2,6 +2,12 @@ package com.mist.launcher
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import android.net.Uri
+import android.content.pm.PackageManager
 import android.content.SharedPreferences
 import android.os.PowerManager
 import android.os.SystemClock
@@ -145,6 +151,9 @@ object Zen {
         gestTwoDown = p.getString(K_G_DOWN, "none") ?: "none"
         gestTwoUp = p.getString(K_G_UP, "none") ?: "none"
         gestLong = p.getString(K_G_LONG, "default") ?: "default"
+        siteOn = p.getBoolean("site_on", false)
+        siteUrl = p.getString("site_url", "") ?: ""
+        siteBrowser = p.getString("site_browser", "") ?: ""
         recent = (p.getString(K_RECENT, "") ?: "").split("|").filter { it.isNotEmpty() }
         widgetBare = p.getBoolean(K_WIDGET_BARE, true)
         recentRow = p.getBoolean(K_ROW_RECENT, true)
@@ -300,6 +309,38 @@ object Zen {
                 p.edit().putString(K_G_LONG, id).apply()
             }
         }
+    }
+
+    // ---- hold par website (default OFF; OFF ho to purana long-press) ----
+    var siteOn by mutableStateOf(false)
+        private set
+    var siteUrl by mutableStateOf("")
+        private set
+    var siteBrowser by mutableStateOf("")
+        private set
+    val siteActive: Boolean get() = siteOn && siteUrl.isNotBlank()
+    /** Long-press ab settings ke alawa kuchh aur karta hai. */
+    val holdTaken: Boolean get() = siteActive || gestLong != "default"
+
+    fun updateSite(on: Boolean, url: String, browser: String) {
+        siteOn = on
+        siteUrl = url
+        siteBrowser = browser
+        prefs?.edit()?.putBoolean("site_on", on)?.putString("site_url", url)?.putString("site_browser", browser)?.apply()
+    }
+
+    fun longPress(state: LauncherState, context: Context, onLaunch: (AppEntry) -> Unit): Boolean {
+        if (!siteActive) return gesture(gestLong, state, context, onLaunch)
+        val raw = siteUrl.trim()
+        val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (siteBrowser.isNotEmpty()) intent.setPackage(siteBrowser)
+        // Chuna hua browser na mile to default se kholo.
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching { context.startActivity(intent.setPackage(null)) }
+                .onFailure { Toast.makeText(context, "Website nahi khul saki", Toast.LENGTH_SHORT).show() }
+        }
+        return true
     }
 
     fun markMulti() {
@@ -587,7 +628,43 @@ internal fun GestureActionsBlock(state: LauncherState) {
     GestureRow(state, 1, "TWO-FINGER SWIPE DOWN", "Swipe down with two fingers.", Zen.gestTwoDown, false)
     GestureRow(state, 2, "TWO-FINGER SWIPE UP", "Swipe up with two fingers.", Zen.gestTwoUp, false)
     GestureRow(state, 3, "LONG PRESS", "Hold an empty spot on home.", Zen.gestLong, true)
+    SiteHoldBlock()
     Footer("The screen stays empty: no buttons, just gestures. 'Default' keeps the old behaviour.")
+}
+
+@Composable
+private fun SiteHoldBlock() {
+    val context = LocalContext.current
+    val theme = LocalTheme.current
+    val browsers = remember {
+        val pm = context.packageManager
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+        pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+    }
+    OptionBlock("HOLD PAR WEBSITE", "ON: khaali jagah dabaye rakhne par website khulegi. OFF: upar wala LONG PRESS chalega.") {
+        Chips(listOf("ON", "OFF"), if (Zen.siteOn) 0 else 1, perRow = 2) {
+            Zen.updateSite(it == 0, Zen.siteUrl, Zen.siteBrowser)
+        }
+    }
+    OptionBlock("WEBSITE ADDRESS", "Jaise instagram.com/accounts/login") {
+        BasicTextField(
+            value = Zen.siteUrl,
+            onValueChange = { Zen.updateSite(Zen.siteOn, it, Zen.siteBrowser) },
+            singleLine = true,
+            textStyle = TextStyle(color = theme.text, fontSize = 16.sp),
+            cursorBrush = SolidColor(theme.text),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        )
+    }
+    OptionBlock("BROWSER", "Default mein kuchh links seedha unki app mein khul sakte hain.") {
+        val selected = browsers.indexOfFirst { it.first == Zen.siteBrowser } + 1
+        Chips(listOf("Default") + browsers.map { it.second }, selected, perRow = 2) {
+            Zen.updateSite(Zen.siteOn, Zen.siteUrl, if (it == 0) "" else browsers[it - 1].first)
+        }
+    }
 }
 
 @Composable
