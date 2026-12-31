@@ -1,5 +1,8 @@
 package com.mist.launcher
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.Manifest
 import android.app.Activity
 import android.app.admin.DeviceAdminReceiver
@@ -851,6 +854,7 @@ object SmartSearch {
                 )
             } else if (!q.contains(' ') && urlRe.matches(q)) {
                 out.add(SmartRow("x-url", "Open $q", "Website", { Quick.openUrl(context, q) }))
+                out.add(SmartRow("x-web", "Save $q as app", "Website", { WebLinks.add(context, q) }))
             }
         }
 
@@ -1131,5 +1135,49 @@ object SysSettings {
                 Toast.makeText(context, "Couldn't open that setting", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+}
+
+// -------------------------------------------------------------------- website apps
+const val WEB_PKG = "mist.web"
+
+/** Website ko app ki tarah rakhta hai: drawer, canvas, pin aur folder sab mein. */
+object WebLinks {
+    var version by mutableIntStateOf(0)
+        private set
+
+    private fun prefs(c: Context) = c.getSharedPreferences("mist_web", Context.MODE_PRIVATE)
+    private fun urls(c: Context): Set<String> = prefs(c).getStringSet("urls", emptySet()).orEmpty()
+
+    private fun save(c: Context, set: Set<String>) {
+        prefs(c).edit().putStringSet("urls", set).apply()
+        version++
+    }
+
+    fun add(c: Context, text: String) {
+        val url = if (text.startsWith("http", true)) text else "https://$text"
+        save(c, urls(c) + url)
+        Toast.makeText(c, "Website add ho gayi", Toast.LENGTH_SHORT).show()
+    }
+
+    fun remove(c: Context, url: String) = save(c, urls(c) - url)
+
+    fun entries(c: Context): List<AppEntry> = urls(c).map { url ->
+        val name = (Uri.parse(url).host ?: url).removePrefix("www.").removePrefix("m.")
+            .substringBefore('.').replaceFirstChar { it.uppercase() }
+        AppEntry(name, WEB_PKG, url, letterIcon(name))
+    }
+
+    private fun letterIcon(name: String): ImageBitmap {
+        val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFF3B4A6B.toInt()
+        canvas.drawCircle(64f, 64f, 64f, p)
+        p.color = -1
+        p.textSize = 64f
+        p.textAlign = android.graphics.Paint.Align.CENTER
+        canvas.drawText(name.take(1).uppercase(), 64f, 86f, p)
+        return bmp.asImageBitmap()
     }
 }

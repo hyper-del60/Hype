@@ -11,6 +11,10 @@ import android.provider.Settings
 object Actions {
 
     fun launch(context: Context, app: AppEntry) {
+        if (app.packageName == WEB_PKG) {
+            Quick.openUrl(context, app.activityName)
+            return
+        }
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(app.packageName, app.activityName)
