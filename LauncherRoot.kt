@@ -139,6 +139,8 @@ fun LauncherRoot(state: LauncherState) {
         }
     }
 
+    LaunchedEffect(WebLinks.version) { state.refresh() }
+
     // Launcher kabhi back se band nahi hona chahiye.
     BackHandler { state.back() }
 
@@ -237,7 +239,8 @@ fun LauncherRoot(state: LauncherState) {
                         state.sheetApp = null
                     },
                     onUninstall = {
-                        Actions.uninstall(context, app.packageName)
+                        if (app.packageName == WEB_PKG) WebLinks.remove(context, app.activityName)
+                        else Actions.uninstall(context, app.packageName)
                         state.sheetApp = null
                     },
                     onDismiss = { state.sheetApp = null },

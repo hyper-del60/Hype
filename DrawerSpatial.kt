@@ -1,5 +1,19 @@
 package com.mist.launcher
 
+import android.app.usage.UsageStatsManager
+import java.util.Calendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.hardware.Sensor
@@ -302,19 +316,15 @@ fun SpatialHome(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                 alpha = 1f - 0.5f * off
             }) {
                 if (page == 0) {
-                    HomeWidgets(state)
-                    val store = state.widgets
-                    if (moving) Chip("Done", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(32.dp)) { state.endWidgetMove() }
-                    else if (!store.master || WidgetDefs.none { store.cfg(it.id).on }) {
-                        Chip("Widgets on karein", Modifier.align(Alignment.Center)) { state.openSettings() }
+                    if (moving) {
+                        HomeWidgets(state)
+                        Chip("Done", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(32.dp)) { state.endWidgetMove() }
+                    } else CompositionLocalProvider(LocalTheme provides Themes[0]) {
+                        SpatialIcons(state) { ZoneWidgets(state, onLaunch) }
                     }
                 } else if (page >= 2 && state.homeOnly) {
                     CompositionLocalProvider(LocalTheme provides Themes[0]) {
                         SpatialIcons(state) { AppGrid(state, pages.getOrNull(page - 2).orEmpty(), onLaunch) }
-                    }
-                } else if (page == 2 && state.drawerStyle < DRAWER_SPATIAL) {
-                    CompositionLocalProvider(LocalTheme provides normal) {
-                        DrawerScales(state) { DrawerScreen(state, onLaunch) }
                     }
                 } else if (page == 2) {
                     CompositionLocalProvider(LocalTheme provides Themes[0]) {
@@ -386,9 +396,11 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
             }.getOrDefault("App")
         }
     }
-    val rows = remember(apps, pinned, folders, hidden, page, state.spatialButtons, Zen.holdTaken) {
+    var openId by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    val rows = remember(query, openId, apps, pinned, folders, hidden, page, state.spatialButtons, Zen.holdTaken) {
         buildList<SRow> {
-            if (page == PAGE_HOME) add(SRow.Header)
+            if (page != PAGE_DRAWER) add(SRow.Header)
             add(SRow.Search)
             if (page != PAGE_APPS && !hidden && pinned.isNotEmpty()) {
                 add(SRow.Title("PINNED TILES"))
@@ -396,11 +408,14 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
             }
             if (page != PAGE_APPS && !hidden && folders.isNotEmpty()) {
                 add(SRow.Title("QUICK FOLDERS"))
-                folders.forEach { add(SRow.Dir(it)) }
+                folders.forEach { f ->
+                    add(SRow.Dir(f))
+                    if (f.id == openId) state.folderApps(f).forEach { add(SRow.Item(it)) }
+                }
             }
             if (hidden) add(SRow.Title("HIDDEN APPS"))
             var last: Char? = null
-            if (page != PAGE_HOME) apps.forEach { app ->
+            if (page != PAGE_HOME) apps.filter { it.label.contains(query, ignoreCase = true) }.forEach { app ->
                 val bucket = bucketOf(app.label)
                 if (bucket != last) {
                     last = bucket
@@ -467,15 +482,18 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
         ) {
             items(rows) { row ->
                 when (row) {
-                    SRow.Header -> SpatialHeader()
-                    SRow.Search -> Pressable(onClick = { state.openSearch() }, modifier = Modifier.fillMaxWidth()) { p ->
+                    SRow.Header -> if (page == PAGE_APPS) ZoneHead("03", "App Drawer", "${apps.size} apps") else SpatialHeader()
+                    SRow.Search -> if (page == PAGE_APPS) Field(query, "Filter A–Z drawer...", { query = it }) else Pressable(onClick = { state.openSearch() }, modifier = Modifier.fillMaxWidth()) { p ->
                         Row(Modifier.fillMaxWidth().glass(CircleShape, p).padding(18.dp, 15.dp), verticalAlignment = Alignment.CenterVertically) {
                             GlyphIcon(Glyph.SEARCH, Soft, Modifier.size(20.dp))
                             Spacer(Modifier.width(12.dp))
                             Label("Search apps or folders...", 15f, Soft)
                         }
                     }
-                    is SRow.Title -> Label(row.text, 12f, Soft, Modifier.padding(start = 4.dp, top = 12.dp))
+                    is SRow.Title -> Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp)) {
+                        Label(row.text, 12f, Soft, Modifier.weight(1f))
+                        if (row.text == "PINNED TILES") Label("Scroll ↓", 12f, Soft)
+                    }
                     is SRow.Letter -> Label(row.letter.toString(), 14f, Color(0xFFA9B4FF), Modifier.padding(start = 4.dp, top = 8.dp))
                     is SRow.Tiles -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.apps.forEach { app ->
@@ -500,8 +518,12 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
                         }
                         if (row.apps.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    is SRow.Dir -> Pressable(onClick = { state.openFolders() }, modifier = Modifier.fillMaxWidth()) { p ->
+                    is SRow.Dir -> Pressable(
+                        onClick = { openId = if (openId == row.folder.id) null else row.folder.id },
+                        onLongClick = { state.openFolders() },
+                        modifier = Modifier.fillMaxWidth()) { p ->
                         Row(Modifier.fillMaxWidth().glass(card, p).padding(18.dp, 14.dp)) {
+                            state.folderApps(row.folder).firstOrNull()?.let { AppIcon(it, 22.dp); Spacer(Modifier.width(14.dp)) }
                             Label(row.folder.name, modifier = Modifier.weight(1f))
                             Label("${row.folder.keys.size} apps", 12f, Soft)
                         }
@@ -518,7 +540,7 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
                             }
                             Label(row.app.label, modifier = Modifier.weight(1f))
                             if (hasDot(state, row.app)) Box(Modifier.padding(end = 8.dp).size(7.dp).clip(CircleShape).background(Color.White))
-                            Label(categories[row.app.packageName] ?: "App", 12f, Soft)
+                            Label(if (row.app.key in state.pinnedKeys) "★" else categories[row.app.packageName] ?: "App", 12f, Soft)
                         }
                     }
                     SRow.Settings -> Chip("Mist settings", Modifier.padding(top = 12.dp)) { state.openSettings() }
@@ -536,6 +558,137 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
                     .padding(bottom = 124.dp).width(52.dp)
             )
         }
+    }
+}
+
+// ------------------------------------------------------------ Zone 1 + shared
+
+@Composable
+private fun ZoneHead(n: String, title: String, chip: String, onChip: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Label("SPATIAL ZONE $n", 12f, Soft)
+            Label(title, 24f)
+        }
+        Chip(chip, onClick = onChip)
+    }
+}
+
+@Composable
+private fun Field(value: String, hint: String, onChange: (String) -> Unit, onDone: () -> Unit = {}) {
+    BasicTextField(
+        value, onChange, singleLine = true,
+        textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(Color.White),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier.fillMaxWidth().glass(CircleShape).padding(18.dp, 14.dp),
+        decorationBox = { inner -> Box { if (value.isEmpty()) Label(hint, 15f, Soft); inner() } }
+    )
+}
+
+@Composable
+private fun ZoneWidgets(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    val context = LocalContext.current
+    val store = state.widgets
+    val card = RoundedCornerShape(28.dp)
+    val box = Modifier.fillMaxWidth().glass(card).padding(20.dp)
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var draft by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            if (store.focusRunning && store.focusEndAt <= now) store.focusResetTimer()
+            delay(500)
+        }
+    }
+    LaunchedEffect(store.weatherCity, store.weatherF) {
+        if (store.weatherCity.isNotBlank()) WidgetData.fetchWeather(store.weatherCity, store.weatherF)?.let { store.saveWeather(it) }
+    }
+    val minutes by produceState<Long?>(null, state.usageAccess, state.apps) {
+        value = if (!state.usageAccess) null else withContext(Dispatchers.IO) {
+            val start = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
+            }.timeInMillis
+            val stats = (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager)
+                .queryAndAggregateUsageStats(start, System.currentTimeMillis())
+            state.apps.map { it.packageName }.toSet().sumOf { stats[it]?.totalTimeInForeground ?: 0L } / 60_000L
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, bottom = 80.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        ZoneHead("01", "Focus & Widgets", "Edit") { state.openSettings() }
+
+        val total = store.focusMinutes * 60_000L
+        val left = WidgetMath.focusRemaining(store.focusRunning, store.focusEndAt, store.focusLeft, now)
+        Column(box, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row {
+                Label(store.focusLabel + " Timer", 16f, modifier = Modifier.weight(1f))
+                Label(if (store.focusRunning) "RUNNING" else "READY", 12f, Color(0xFFA9B4FF))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(WidgetMath.mmss(left), 48f, modifier = Modifier.weight(1f))
+                Chip(if (store.focusRunning) "Pause" else "Start") {
+                    val t = System.currentTimeMillis()
+                    if (store.focusRunning) store.focusPause(t) else store.focusStart(t)
+                }
+                Spacer(Modifier.width(8.dp))
+                Chip("↺") { store.focusResetTimer() }
+            }
+            Box(Modifier.fillMaxWidth((left.toFloat() / total).coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(Color(0xFF8FA8FF)))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val small = Modifier.weight(1f).glass(card).padding(20.dp)
+            val w = store.weather
+            Column(small) {
+                Label("WEATHER", 12f, Soft)
+                Label(if (w == null) "--°" else "${w.temp.roundToInt()}°" + if (store.weatherF) "F" else "C", 36f)
+                Label(if (w == null) "Edit se city daalein" else WidgetMath.weatherText(w.code) + " · " + w.city, 12f, Soft)
+            }
+            Column(small) {
+                Label("SCREEN TIME", 12f, Soft)
+                Label(minutes?.let { "%.1f hr".format(it / 60f) } ?: "--", 36f)
+                Label(if (state.usageAccess) "Aaj" else "Usage access dein", 12f, Soft)
+            }
+        }
+
+        Column(box, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Label("Quick Notes", 16f)
+            store.checklist.forEachIndexed { i, item ->
+                Pressable(onClick = { store.checkToggle(i) }, onLongClick = { store.checkRemove(i) }, modifier = Modifier.fillMaxWidth()) { p ->
+                    Label((if (item.done) "✓ " else "• ") + item.text, 14f, modifier = Modifier.fillMaxWidth().glass(card, p).padding(16.dp, 12.dp))
+                }
+            }
+            Field(draft, "+ Naya note", { draft = it }) { store.checkAdd(draft); draft = "" }
+        }
+
+        state.folders.forEach { folder ->
+            val apps = state.folderApps(folder)
+            Column(box, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row {
+                    Label(folder.name + " Folder", 16f, modifier = Modifier.weight(1f))
+                    Label("${apps.size} apps", 12f, Soft)
+                }
+                apps.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { app ->
+                            Pressable(onClick = { onLaunch(app) }, onLongClick = { state.sheetApp = app }, modifier = Modifier.weight(1f)) { p ->
+                                Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), p).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(app, 22.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Label(app.label, 14f)
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (state.folders.isEmpty()) Chip("+ Folder banayein") { state.openFolders() }
     }
 }
 
@@ -572,6 +725,8 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, hom
     }
     val maxX = placed.maxOfOrNull { abs(it.second.x) } ?: 0f
     val maxY = placed.maxOfOrNull { abs(it.second.y) } ?: 0f
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var showWidgets by remember { mutableStateOf(false) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var moving by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
@@ -638,7 +793,7 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, hom
         ) {
             Label(if (state.hiddenView) "HIDDEN APPS" else "SPATIAL CORE", 12f, Color(0xFFA9B4FF))
             Label(time, 40f)
-            Label(if (!home) "Drag X & Y to explore" else (if (state.homeOnly) "" else "Tap: apps · ") + "Hold: " + (if (Zen.siteActive) "website" else if (Zen.holdTaken) "shortcut" else "settings"), 13f, Soft)
+            Label(if (!home) "" else (if (state.homeOnly) "" else "Tap: apps · ") + "Hold: " + (if (Zen.siteActive) "website" else if (Zen.holdTaken) "shortcut" else "settings"), 13f, Soft)
         }
 
         visible.forEach { (app, pos) ->
@@ -673,7 +828,14 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, hom
             }
         }
 
-        Chip("Drag anywhere (X + Y)", Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp)) { }
+        Row(
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp).fillMaxWidth(0.7f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (home) Chip("Widgets") { showWidgets = true }
+            if (!state.hiddenView) state.folders.forEach { f -> Chip(f.name) { openFolder = f.id } }
+        }
         // Home par ye buttons Settings > Spatial Home se ON hote hain (default OFF).
         if (!home || (!state.homeOnly && (state.spatialButtons and 1) != 0)) {
             Chip(if (home) "Apps" else "✕", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)) {
@@ -688,6 +850,29 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, hom
             if (!home || (state.spatialButtons and 4) != 0 || Zen.holdTaken) Chip("Settings") { state.openSettings() }
         }
         Chip("⌖ Center", Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) { flyTo(Offset.Zero) }
+
+        state.folders.firstOrNull { it.id == openFolder }?.let { folder ->
+            Column(
+                Modifier.fillMaxSize().background(Ink)
+                    .pointerInput(folder.id) { detectTapGestures { openFolder = null } }
+                    .statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Label(folder.name, 22f)
+                state.folderApps(folder).forEach { app -> Chip(app.label) { openFolder = null; onLaunch(app) } }
+            }
+        }
+        if (home && (showWidgets || state.widgets.moveMode)) {
+            Box(Modifier.fillMaxSize().background(Ink).pointerInput(Unit) { detectTapGestures { } }) {
+                HomeWidgets(state)
+                if (!state.widgets.master) Label("Settings mein widgets on karein", 14f, modifier = Modifier.align(Alignment.Center))
+                Chip("Close", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(32.dp)) {
+                    if (state.widgets.moveMode) state.endWidgetMove()
+                    showWidgets = false
+                }
+            }
+        }
     }
 }
 

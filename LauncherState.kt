@@ -946,6 +946,7 @@ class LauncherState(context: Context) {
                     }.getOrDefault(0L)
                 )
             }
+            .plus(WebLinks.entries(appContext))
             .sortedBy { it.label.lowercase() }
     }
 
