@@ -165,7 +165,9 @@ fun LauncherRoot(state: LauncherState) {
     ) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().alpha(homeAlpha)) {
-                HomeScreen(state = state, onLaunch = launchApp)
+                if (state.spatialHome > 0) SpatialHome(state, launchApp)
+                else if (state.homeOnly) HomeOnly(state, launchApp)
+                else HomeScreen(state = state, onLaunch = launchApp)
             }
 
             AnimatedVisibility(
@@ -273,7 +275,7 @@ fun LauncherRoot(state: LauncherState) {
 
 /** Drawer, search aur folders ke icons / app naam ka size (home se alag, Settings > Icon & app size). */
 @Composable
-private fun DrawerScales(state: LauncherState, content: @Composable () -> Unit) {
+internal fun DrawerScales(state: LauncherState, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalIconScale provides state.drawerIconScale,
         LocalTextScale provides state.drawerTextScale,

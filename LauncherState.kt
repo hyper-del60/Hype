@@ -209,6 +209,67 @@ class LauncherState(context: Context) {
     var drawerStyle by mutableIntStateOf(prefs.getInt("drawer_style", 0).coerceIn(0, 4))
         private set
 
+    // 0 = normal home, 1 = Hybrid, 2 = Free 2D Canvas
+    var spatialHome by mutableIntStateOf(prefs.getInt("spatial_home", 0).coerceIn(0, 2))
+        private set
+    var spatialDepth by mutableStateOf(prefs.getFloat("spatial_depth", 0.5f))
+        private set
+    var spatialIcons by mutableStateOf(prefs.getBoolean("spatial_icons", true))
+        private set
+    var spatialGyro by mutableStateOf(prefs.getBoolean("spatial_gyro", false))
+        private set
+    var spatialDrawer by mutableStateOf(prefs.getBoolean("spatial_drawer", true))
+        private set
+    // bit 1 = Apps, 2 = Search, 4 = Settings button. Default sab OFF.
+    var spatialButtons by mutableIntStateOf(prefs.getInt("spatial_buttons", 0))
+        private set
+    var homeOnly by mutableStateOf(prefs.getBoolean("home_only", false))
+        private set
+    var appsTick by mutableIntStateOf(0)
+        private set
+    fun updateHomeOnly(value: Boolean) {
+        homeOnly = value
+        drawerOpen = false
+        prefs.edit().putBoolean("home_only", value).apply()
+    }
+    var canvasSearch by mutableStateOf(prefs.getBoolean("canvas_search", false))
+        private set
+    fun updateCanvasSearch(value: Boolean) {
+        canvasSearch = value
+        prefs.edit().putBoolean("canvas_search", value).apply()
+    }
+    var homeTick by mutableIntStateOf(0)
+        private set
+
+    fun applySpatial(mode: Int, depth: Float, icons: Boolean, gyro: Boolean, withDrawer: Boolean, buttons: Int) {
+        // Drawer style sirf mode badalne par badlo, taaki aapki baad ki pasand bani rahe.
+        val changed = mode != spatialHome || withDrawer != spatialDrawer
+        spatialDrawer = withDrawer
+        spatialButtons = buttons
+        prefs.edit().putBoolean("spatial_drawer", withDrawer).putInt("spatial_buttons", buttons).apply()
+        spatialGyro = gyro
+        prefs.edit().putBoolean("spatial_gyro", gyro).apply()
+        spatialHome = mode
+        spatialDepth = depth
+        spatialIcons = icons
+        prefs.edit().putInt("spatial_home", mode).putFloat("spatial_depth", depth)
+            .putBoolean("spatial_icons", icons).apply()
+        if (changed) {
+            if (mode > 0 && withDrawer) {
+                // Purana drawer style yaad rakho, taaki wapas laya ja sake.
+                if (!prefs.contains("drawer_before") && drawerStyle < DRAWER_SPATIAL) {
+                    prefs.edit().putInt("drawer_before", drawerStyle).apply()
+                }
+                updateDrawerStyle(if (mode == 1) DRAWER_SPATIAL else DRAWER_CANVAS)
+                if (mode == 1) updateRailDrawer(true)
+            } else if (prefs.contains("drawer_before")) {
+                if (drawerStyle >= DRAWER_SPATIAL) updateDrawerStyle(prefs.getInt("drawer_before", 0))
+                prefs.edit().remove("drawer_before").apply()
+            }
+        }
+        closeAll()
+    }
+
     fun updateDrawerLook(look: Int) {
         drawerLook = look.coerceIn(0, LOOK_COUNT - 1)
         prefs.edit().putInt("drawer_look", drawerLook).apply()
@@ -349,6 +410,11 @@ class LauncherState(context: Context) {
     fun openDrawer() {
         foldersOpen = false
         settingsOpen = false
+        if (homeOnly) {
+            // Drawer nahi hai: apps wale home page par jao (rail scrub apna page khud chunta hai).
+            if (scrubLetter == null) appsTick++
+            return
+        }
         drawerOpen = true
     }
 
@@ -396,6 +462,7 @@ class LauncherState(context: Context) {
     }
 
     fun closeAll() {
+        homeTick++
         clockMoveMode = false
         homeMoveMode = false
         widgets.moveMode = false

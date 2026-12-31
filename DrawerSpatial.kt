@@ -1,6 +1,14 @@
 package com.mist.launcher
 
+import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.text.format.DateFormat
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
@@ -10,6 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,8 +67,10 @@ private val Soft = Color(0x99FFFFFF)
 fun SpatialDrawerHost(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     // Picture jaisa dark glass look, chahe launcher theme koi bhi ho.
     CompositionLocalProvider(LocalTheme provides Themes[0]) {
-        if (state.drawerStyle == DRAWER_CANVAS) CanvasDrawer(state, onLaunch)
-        else SpatialListDrawer(state, onLaunch)
+        SpatialIcons(state) {
+            if (state.drawerStyle == DRAWER_CANVAS) CanvasDrawer(state, onLaunch)
+            else SpatialListDrawer(state, onLaunch)
+        }
     }
 }
 
@@ -124,7 +138,229 @@ private fun categoryName(category: Int): String = when (category) {
 
 // ------------------------------------------------------------ Spatial UI
 
+private const val PAGE_DRAWER = 0
+private const val PAGE_HOME = 1
+private const val PAGE_APPS = 2
+
+@Composable
+private fun SpatialIcons(state: LauncherState, content: @Composable () -> Unit) {
+    val style = if (state.spatialIcons) LocalIconStyle.current else IconStyle(LOOK_TEXT, state.styledIcons)
+    CompositionLocalProvider(LocalIconStyle provides style, content = content)
+}
+
+/** Phone jhukane par -1..1 ka halka offset. Sirf tab chalta hai jab home saamne ho (battery). */
+@Composable
+private fun rememberTilt(on: Boolean): State<Offset> {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+    DisposableEffect(on, owner) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        var base: Offset? = null
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val now = Offset(event.values[0], event.values[1]) / 9.8f
+                // Jis angle par phone pakda hai wahi dheere dheere naya center ban jaata hai.
+                val center = base?.let { it + (now - it) * 0.01f } ?: now
+                base = center
+                val d = now - center
+                val target = Offset((d.x * 3f).coerceIn(-1f, 1f), (d.y * 3f).coerceIn(-1f, 1f))
+                tilt.value = tilt.value + (target - tilt.value) * 0.15f
+            }
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && sensor != null) {
+                base = null
+                manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            }
+            if (event == Lifecycle.Event.ON_PAUSE) manager.unregisterListener(listener)
+        }
+        if (on) owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            manager.unregisterListener(listener)
+            tilt.value = Offset.Zero
+        }
+    }
+    return tilt
+}
+
+private fun Modifier.tilt(tilt: State<Offset>, depth: Float, on: Boolean): Modifier = graphicsLayer {
+    val max = 4f + 8f * depth
+    rotationY = tilt.value.x * max
+    rotationX = tilt.value.y * max
+    cameraDistance = 14f * density
+    if (on) {
+        scaleX = 1.06f
+        scaleY = 1.06f
+    }
+}
+
+/** Home Only mode: drawer nahi, har page par 20 apps. */
+@Composable
+private fun AppGrid(state: LauncherState, apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))
+            .statusBarsPadding().navigationBarsPadding().padding(12.dp, 16.dp, 12.dp, 28.dp)
+    ) {
+        for (r in 0 until 5) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                for (c in 0 until 4) {
+                    val app = apps.getOrNull(r * 4 + c)
+                    if (app == null) Spacer(Modifier.weight(1f))
+                    else Pressable(
+                        onClick = { onLaunch(app) },
+                        onLongClick = { state.sheetApp = app },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (LocalIconStyle.current.look != LOOK_TEXT) AppIcon(app, 48.dp)
+                            Spacer(Modifier.height(6.dp))
+                            Label(if (hasDot(state, app)) "• ${app.label}" else app.label, 12f)
+                        }
+                    }
+                }
+            }
+        }
+        Chip("Mist settings", Modifier.align(Alignment.CenterHorizontally)) { state.openSettings() }
+    }
+}
+
+/** Home button, swipe aur A-Z rail se pager ko sahi page par le jaana. */
+@Composable
+private fun PagerJumps(state: LauncherState, pager: PagerState, pages: List<List<AppEntry>>, home: Int, first: Int) {
+    val start = remember { state.appsTick }
+    LaunchedEffect(state.homeTick) { pager.animateScrollToPage(home) }
+    LaunchedEffect(state.appsTick) { if (state.appsTick != start) pager.animateScrollToPage(first) }
+    LaunchedEffect(state.scrubLetter) {
+        val letter = state.scrubLetter ?: return@LaunchedEffect
+        val index = pages.indexOfFirst { page -> page.any { bucketOf(it.label) == letter } }
+        if (index >= 0) pager.scrollToPage(first + index)
+    }
+}
+
+/** Classic home + Only Home screen: page 0 wahi purana home, aage saare apps. */
+@Composable
+fun HomeOnly(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    val pages = state.drawerApps.chunked(20)
+    val moving = state.clockMoveMode || state.homeMoveMode || state.widgets.moveMode
+    val pager = rememberPagerState { pages.size + 1 }
+    PagerJumps(state, pager, pages, home = 0, first = 1)
+    LaunchedEffect(moving) { if (moving) pager.scrollToPage(0) }
+    HorizontalPager(
+        state = pager,
+        userScrollEnabled = !moving,
+        // Rail chalte waqt home zinda rahe, warna ungli ka gesture toot jaata hai.
+        beyondViewportPageCount = if (state.scrubLetter != null) pages.size else 0,
+        modifier = Modifier.fillMaxSize()
+    ) { page ->
+        if (page == 0) HomeScreen(state, onLaunch)
+        else CompositionLocalProvider(LocalTheme provides Themes[0]) {
+            AppGrid(state, pages.getOrNull(page - 1).orEmpty(), onLaunch)
+        }
+    }
+}
+
+private fun doubleTapLock(state: LauncherState, context: Context, onLaunch: (AppEntry) -> Unit) {
+    if ((state.spatialButtons and 16) != 0 && !Zen.gesture(Zen.gestDouble, state, context, onLaunch)) {
+        state.extras.lockNow()
+    }
+}
+
+/** Home screen: Hybrid (Widgets | Home | Apps) ya Free 2D Canvas. */
+@Composable
+fun SpatialHome(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+    val normal = LocalTheme.current
+    val gyro = state.spatialGyro && !state.widgets.moveMode
+    val tilt = rememberTilt(gyro && !state.drawerOpen && !state.searchOpen && !state.settingsOpen)
+    if (state.spatialHome == 2) {
+        CompositionLocalProvider(LocalTheme provides Themes[0]) {
+            Box(Modifier.fillMaxSize().background(Ink)) {
+                Box(Modifier.fillMaxSize().tilt(tilt, state.spatialDepth, gyro)) {
+                    SpatialIcons(state) { CanvasDrawer(state, onLaunch, home = true) }
+                }
+            }
+        }
+        return
+    }
+    val pages = if (state.homeOnly) state.drawerApps.chunked(20) else emptyList()
+    val count = if (state.homeOnly) 2 + pages.size else 3
+    val pager = rememberPagerState(initialPage = 1) { count }
+    val moving = state.widgets.moveMode
+    PagerJumps(state, pager, pages, home = 1, first = 2)
+    LaunchedEffect(moving) { if (moving) pager.scrollToPage(0) }
+    Box(Modifier.fillMaxSize()) {
+        Backdrop()
+        HorizontalPager(state = pager, userScrollEnabled = !moving, modifier = Modifier.fillMaxSize().tilt(tilt, state.spatialDepth, gyro)) { page ->
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val off = abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceAtMost(1f)
+                scaleX = 1f - 0.3f * state.spatialDepth * off
+                scaleY = scaleX
+                alpha = 1f - 0.5f * off
+            }) {
+                if (page == 0) {
+                    HomeWidgets(state)
+                    val store = state.widgets
+                    if (moving) Chip("Done", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(32.dp)) { state.endWidgetMove() }
+                    else if (!store.master || WidgetDefs.none { store.cfg(it.id).on }) {
+                        Chip("Widgets on karein", Modifier.align(Alignment.Center)) { state.openSettings() }
+                    }
+                } else if (page >= 2 && state.homeOnly) {
+                    CompositionLocalProvider(LocalTheme provides Themes[0]) {
+                        SpatialIcons(state) { AppGrid(state, pages.getOrNull(page - 2).orEmpty(), onLaunch) }
+                    }
+                } else if (page == 2 && state.drawerStyle < DRAWER_SPATIAL) {
+                    CompositionLocalProvider(LocalTheme provides normal) {
+                        DrawerScales(state) { DrawerScreen(state, onLaunch) }
+                    }
+                } else if (page == 2) {
+                    CompositionLocalProvider(LocalTheme provides Themes[0]) {
+                        DrawerScales(state) { SpatialIcons(state) { SpatialListDrawer(state, onLaunch, PAGE_APPS) } }
+                    }
+                } else {
+                    CompositionLocalProvider(LocalTheme provides Themes[0]) {
+                        SpatialIcons(state) { SpatialListDrawer(state, onLaunch, PAGE_HOME) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(count) {
+                val on = pager.currentPage == it
+                Box(Modifier.size(if (on) 22.dp else 7.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.35f)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpatialHeader() {
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(5000)
+        }
+    }
+    val hour = if (DateFormat.is24HourFormat(context)) "HH" else "hh"
+    Column(Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp)) {
+        Label(DateFormat.format("EEE · MMM d", now).toString().uppercase(), 13f, Soft)
+        Label(DateFormat.format(hour, now).toString(), 72f)
+        Label(DateFormat.format("mm", now).toString(), 72f, Color(0xCCFFFFFF))
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Mist Dark", "2.5D Depth").forEach {
+                Label(it, 12f, modifier = Modifier.glass(CircleShape).padding(14.dp, 8.dp))
+            }
+        }
+    }
+}
+
 private sealed interface SRow {
+    object Header : SRow
     object Search : SRow
     data class Title(val text: String) : SRow
     data class Letter(val letter: Char) : SRow
@@ -135,13 +371,13 @@ private sealed interface SRow {
 }
 
 @Composable
-private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, page: Int = PAGE_DRAWER) {
     val context = LocalContext.current
     val apps = state.drawerApps
     val letters = state.drawerLetters
     val pinned = state.pinnedApps.filter { it.key !in state.hiddenKeys }
     val folders = state.folders
-    val hidden = state.hiddenView
+    val hidden = state.hiddenView && page != PAGE_HOME
 
     val categories = remember(apps) {
         apps.associate { app ->
@@ -150,20 +386,21 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
             }.getOrDefault("App")
         }
     }
-    val rows = remember(apps, pinned, folders, hidden) {
+    val rows = remember(apps, pinned, folders, hidden, page, state.spatialButtons, Zen.holdTaken) {
         buildList<SRow> {
+            if (page == PAGE_HOME) add(SRow.Header)
             add(SRow.Search)
-            if (!hidden && pinned.isNotEmpty()) {
+            if (page != PAGE_APPS && !hidden && pinned.isNotEmpty()) {
                 add(SRow.Title("PINNED TILES"))
                 pinned.chunked(2).forEach { add(SRow.Tiles(it)) }
             }
-            if (!hidden && folders.isNotEmpty()) {
+            if (page != PAGE_APPS && !hidden && folders.isNotEmpty()) {
                 add(SRow.Title("QUICK FOLDERS"))
                 folders.forEach { add(SRow.Dir(it)) }
             }
             if (hidden) add(SRow.Title("HIDDEN APPS"))
             var last: Char? = null
-            apps.forEach { app ->
+            if (page != PAGE_HOME) apps.forEach { app ->
                 val bucket = bucketOf(app.label)
                 if (bucket != last) {
                     last = bucket
@@ -171,7 +408,7 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
                 }
                 add(SRow.Item(app))
             }
-            add(SRow.Settings)
+            if (page != PAGE_HOME || (state.spatialButtons and 4) != 0 || Zen.holdTaken) add(SRow.Settings)
         }
     }
 
@@ -185,25 +422,42 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
 
     // Top par neeche kheencho to drawer band.
     val closeAt = with(LocalDensity.current) { 110.dp.toPx() }
-    val pullToClose = remember(closeAt) {
+    val pullToClose = remember(closeAt, page) {
         object : NestedScrollConnection {
             private var pulled = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f) pulled += available.y else if (consumed.y != 0f) pulled = 0f
+                if (consumed.y != 0f) pulled = 0f
+                pulled += available.y
                 return Offset.Zero
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pulled > closeAt) state.closeAll()
+                val swipes = (state.spatialButtons and 8) != 0
+                if (page != PAGE_HOME) {
+                    if (pulled > closeAt) state.closeAll()
+                } else if (swipes && pulled > closeAt && state.sw.on("down")) {
+                    if (state.swipeDownSearch) state.openSearch() else Actions.expandNotifications(context)
+                } else if (swipes && pulled < -closeAt && state.sw.on("up")) {
+                    state.openDrawer()
+                }
+                pulled = 0f
+                return Velocity.Zero
+            }
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 pulled = 0f
                 return Velocity.Zero
             }
         }
     }
 
-    val railOn = state.railDrawer && letters.size > 1
+    val railOn = page != PAGE_HOME && state.railDrawer && letters.size > 1
     val card = RoundedCornerShape(22.dp)
 
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+    Box(Modifier.fillMaxSize().pointerInput(page) {
+        detectTapGestures(
+            onDoubleTap = { if (page == PAGE_HOME) doubleTapLock(state, context, onLaunch) },
+            onLongPress = { if (page == PAGE_HOME && !Zen.longPress(state, context, onLaunch)) state.openSettings() }
+        )
+    }) {
         Backdrop()
         LazyColumn(
             state = listState,
@@ -213,6 +467,7 @@ private fun SpatialListDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit
         ) {
             items(rows) { row ->
                 when (row) {
+                    SRow.Header -> SpatialHeader()
                     SRow.Search -> Pressable(onClick = { state.openSearch() }, modifier = Modifier.fillMaxWidth()) { p ->
                         Row(Modifier.fillMaxWidth().glass(CircleShape, p).padding(18.dp, 15.dp), verticalAlignment = Alignment.CenterVertically) {
                             GlyphIcon(Glyph.SEARCH, Soft, Modifier.size(20.dp))
@@ -299,7 +554,7 @@ private fun canvasCells(count: Int): List<Offset> {
 }
 
 @Composable
-private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
+private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit, home: Boolean = false) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -343,7 +598,12 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
     }
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().pointerInput(maxX, maxY) {
+        Modifier.fillMaxSize().pointerInput(home) {
+            detectTapGestures(
+                onDoubleTap = { if (home) doubleTapLock(state, context, onLaunch) },
+                onLongPress = { if (home && !Zen.longPress(state, context, onLaunch)) state.openSettings() }
+            )
+        }.pointerInput(maxX, maxY) {
             detectDragGestures(onDragStart = { moving?.cancel() }) { change, drag ->
                 change.consume()
                 val next = pan + drag
@@ -368,12 +628,17 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                 .offset { IntOffset(pan.x.roundToInt(), pan.y.roundToInt()) }
                 .width(230.dp)
                 .glass(RoundedCornerShape(36.dp))
+                .pointerInput(home) {
+                    if (home) detectTapGestures(onTap = { state.openDrawer() }, onLongPress = {
+                        if (!Zen.longPress(state, context, onLaunch)) state.openSettings()
+                    })
+                }
                 .padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Label(if (state.hiddenView) "HIDDEN APPS" else "SPATIAL CORE", 12f, Color(0xFFA9B4FF))
             Label(time, 40f)
-            Label("Drag X & Y to explore", 13f, Soft)
+            Label(if (!home) "Drag X & Y to explore" else (if (state.homeOnly) "" else "Tap: apps · ") + "Hold: " + (if (Zen.siteActive) "website" else if (Zen.holdTaken) "shortcut" else "settings"), 13f, Soft)
         }
 
         visible.forEach { (app, pos) ->
@@ -388,9 +653,9 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
                             val dx = (pos.x + pan.x) / halfW
                             val dy = (pos.y + pan.y) / halfH
                             val d = sqrt(dx * dx + dy * dy).coerceAtMost(1.2f) / 1.2f
-                            scaleX = 1.08f - 0.3f * d
+                            scaleX = 1.08f - 0.6f * state.spatialDepth * d
                             scaleY = scaleX
-                            alpha = 1f - 0.55f * d
+                            alpha = 1f - 1.1f * state.spatialDepth * d
                         }
                 ) { p ->
                     Row(
@@ -409,14 +674,88 @@ private fun CanvasDrawer(state: LauncherState, onLaunch: (AppEntry) -> Unit) {
         }
 
         Chip("Drag anywhere (X + Y)", Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp)) { }
-        Chip("✕", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)) { state.closeAll() }
+        // Home par ye buttons Settings > Spatial Home se ON hote hain (default OFF).
+        if (!home || (!state.homeOnly && (state.spatialButtons and 1) != 0)) {
+            Chip(if (home) "Apps" else "✕", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)) {
+                if (home) state.openDrawer() else state.closeAll()
+            }
+        }
         Row(
             Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Chip("Search") { state.openSearch() }
-            Chip("Settings") { state.openSettings() }
+            if (!home || (state.spatialButtons and 2) != 0) Chip("Search") { state.openSearch() }
+            if (!home || (state.spatialButtons and 4) != 0 || Zen.holdTaken) Chip("Settings") { state.openSettings() }
         }
         Chip("⌖ Center", Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) { flyTo(Offset.Zero) }
+    }
+}
+
+// ------------------------------------------------------------ Canvas style search
+
+@Composable
+internal fun SearchBackdrop() = Backdrop()
+
+/** Search ke apps floating glass tiles mein; X + Y drag, center wala sabse bada. */
+@Composable
+internal fun SearchCanvas(state: LauncherState, apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, modifier: Modifier) {
+    val density = LocalDensity.current.density
+    val placed = remember(apps, density) {
+        val span = ceil(sqrt(apps.size.toDouble())).toInt() + 1
+        val cells = (-span..span).flatMap { row ->
+            (-span..span).map { col -> Offset(col * 164f + if (row % 2 != 0) 82f else 0f, row * 74f) }
+        }.sortedBy { it.x * it.x + it.y * it.y * 2.2f }
+        apps.zip(cells.map { it * density })
+    }
+    val maxX = placed.maxOfOrNull { abs(it.second.x) } ?: 0f
+    val maxY = placed.maxOfOrNull { abs(it.second.y) } ?: 0f
+    var pan by remember(placed) { mutableStateOf(Offset.Zero) }
+
+    BoxWithConstraints(
+        modifier.clipToBounds().pointerInput(placed) {
+            detectDragGestures { change, drag ->
+                change.consume()
+                val next = pan + drag
+                pan = Offset(next.x.coerceIn(-maxX, maxX), next.y.coerceIn(-maxY, maxY))
+            }
+        }
+    ) {
+        val halfW = constraints.maxWidth / 2f
+        val halfH = constraints.maxHeight / 2f
+        val margin = 100f * density
+        val visible by remember(placed, halfW, halfH) {
+            derivedStateOf {
+                placed.filter { abs(it.second.x + pan.x) < halfW + margin && abs(it.second.y + pan.y) < halfH + margin }
+            }
+        }
+        visible.forEach { (app, pos) ->
+            key(app.key) {
+                Pressable(
+                    onClick = { onLaunch(app) },
+                    onLongClick = { state.sheetApp = app },
+                    modifier = Modifier.align(Alignment.Center)
+                        .offset { IntOffset((pos.x + pan.x).roundToInt(), (pos.y + pan.y).roundToInt()) }
+                        .graphicsLayer {
+                            val dx = (pos.x + pan.x) / halfW
+                            val dy = (pos.y + pan.y) / halfH
+                            val d = sqrt(dx * dx + dy * dy).coerceAtMost(1.2f) / 1.2f
+                            scaleX = 1.06f - 0.5f * state.spatialDepth * d
+                            scaleY = scaleX
+                            alpha = 1f - 0.8f * state.spatialDepth * d
+                        }
+                ) { p ->
+                    Row(
+                        Modifier.widthIn(max = 156.dp).glass(RoundedCornerShape(20.dp), p).padding(16.dp, 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (LocalIconStyle.current.look != LOOK_TEXT) {
+                            AppIcon(app, 24.dp)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Label(app.label, 14f, modifier = Modifier.weight(1f, fill = false))
+                    }
+                }
+            }
+        }
     }
 }

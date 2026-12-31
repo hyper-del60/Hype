@@ -37,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -583,6 +585,7 @@ private fun AppearancePage(state: LauncherState) {
     val fontFamilies = remember { MistFonts.map { loadFontFamily(context, it) } }
 
     PageScaffold(title = "Appearance", subtitle = "Theme, icons and font") {
+        SpatialHomeBlock(state)
         OptionBlock("THEME", "Ink = dark text, for bright wallpapers.") {
             Chips(Themes.map { it.name }, state.themeIndex, perRow = 4) { state.chooseTheme(it) }
         }
@@ -1582,5 +1585,52 @@ internal fun Chips(
                 repeat(perRow - rowIndices.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+@Composable
+private fun SpatialHomeBlock(state: LauncherState) {
+    var mode by remember { mutableStateOf(state.spatialHome) }
+    var depth by remember { mutableStateOf(state.spatialDepth) }
+    var icons by remember { mutableStateOf(state.spatialIcons) }
+    var gyro by remember { mutableStateOf(state.spatialGyro) }
+    var withDrawer by remember { mutableStateOf(state.spatialDrawer) }
+    var buttons by remember { mutableStateOf(state.spatialButtons) }
+    val depths = listOf(0f, 0.5f, 1f)
+    OptionBlock("HOME LAYOUT", "Turant lagta hai, Apply ki zaroorat nahi.") {
+        Chips(listOf("Home + App drawer", "Only Home screen"), if (state.homeOnly) 1 else 0, perRow = 1) {
+            state.updateHomeOnly(it == 1)
+        }
+    }
+    OptionBlock("SEARCH STYLE", "Swipe down aur Search button wala search. Turant lagta hai.") {
+        Chips(listOf("Purana", "Free 2D Canvas"), if (state.canvasSearch) 1 else 0, perRow = 2) {
+            state.updateCanvasSearch(it == 1)
+        }
+    }
+    OptionBlock("SPATIAL HOME", "Chuniye, phir Apply dabaiye.") {
+        Chips(listOf("Off", "Hybrid (Paged + V)", "Free 2D Canvas"), mode, perRow = 1) { mode = it }
+    }
+    OptionBlock("SPATIAL ICONS", "Spatial home aur drawer mein.") {
+        Chips(listOf("Icons ON", "Icons OFF"), if (icons) 0 else 1, perRow = 2) { icons = it == 0 }
+    }
+    OptionBlock("DEPTH", "2.5D gehrai.") {
+        Chips(listOf("Low", "Medium", "High"), depths.indexOf(depth), perRow = 3) { depth = depths[it] }
+    }
+    OptionBlock("GYRO TILT", "Phone jhukane par home 3D mein hilega.") {
+        Chips(listOf("Gyro ON", "Gyro OFF"), if (gyro) 0 else 1, perRow = 2) { gyro = it == 0 }
+    }
+    listOf("APPS BUTTON", "SEARCH BUTTON", "SETTINGS BUTTON", "SWIPE UP / DOWN", "DOUBLE-TAP LOCK").forEachIndexed { i, name ->
+        val bit = 1 shl i
+        OptionBlock(name, if (i < 2) "Sirf Free 2D Canvas home par." else if (i == 3) "Sirf Hybrid home par." else "Dono modes mein.") {
+            Chips(listOf("ON", "OFF"), if ((buttons and bit) != 0) 0 else 1, perRow = 2) {
+                buttons = if (it == 0) buttons or bit else buttons and bit.inv()
+            }
+        }
+    }
+    OptionBlock("THEME KAHAN LAGE", "Sirf Home: drawer ka purana style rahega.") {
+        Chips(listOf("Home + Drawer theme", "Sirf Home theme"), if (withDrawer) 0 else 1, perRow = 1) { withDrawer = it == 0 }
+    }
+    OptionBlock("APPLY", null) {
+        Chips(listOf("Apply"), 0, perRow = 1) { state.applySpatial(mode, depth, icons, gyro, withDrawer, buttons) }
     }
 }
